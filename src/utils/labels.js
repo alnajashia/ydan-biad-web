@@ -4,6 +4,8 @@
 export const ROLES = {
   admin: 'مدير النظام',
   employee: 'موظف فرع',
+  branch_manager: 'مدير فرع',
+  warehouse_keeper: 'أمين مخزن',
   customer: 'عميل',
   courier: 'موصّل',
   driver: 'سائق',
@@ -43,6 +45,7 @@ export const TRIP_STATUSES = {
 
 export const SHIPMENT_STATUSES = {
   pending: 'قيد الانتظار',
+  with_pickup_courier: 'عند الموصل (مدينة المرسل)',
   in_transit: 'في الطريق',
   at_branch: 'في الفرع',
   in_warehouse: 'في المخزن',
@@ -70,6 +73,25 @@ export const VERIFICATION_TYPES = {
   pickup_from_customer: 'الاستلام من العميل',
   branch_handover: 'تسليم الفرع',
   delivery_to_recipient: 'التسليم للمستلم',
+};
+
+// Carbon dayOfWeek numbering: 0 = Sunday … 5 = Friday … 6 = Saturday.
+// The backend default week is Saturday–Thursday open 08:00–16:00,
+// Friday closed (WorkingDay::defaultFor).
+export const WEEKDAYS = {
+  0: 'الأحد',
+  1: 'الاثنين',
+  2: 'الثلاثاء',
+  3: 'الأربعاء',
+  4: 'الخميس',
+  5: 'الجمعة',
+  6: 'السبت',
+};
+
+export const PARCEL_TYPE_REQUEST_STATUSES = {
+  pending: 'بانتظار المراجعة',
+  approved: 'معتمدة',
+  rejected: 'مرفوضة',
 };
 
 export function label(map, value) {
