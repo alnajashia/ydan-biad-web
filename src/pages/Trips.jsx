@@ -65,8 +65,8 @@ export function TripsList() {
   );
 }
 
-// Driver / vehicle pickers: the /drivers and /vehicles lists are admin-only,
-// so branch employees fall back to entering the numeric IDs directly.
+// Driver / vehicle pickers: both lists are admin-only endpoints, and this
+// console is admin-only, so selects are always available.
 function useDriverVehicleOptions() {
   const [drivers, setDrivers] = useState(null);
   const [vehicles, setVehicles] = useState(null);
@@ -81,19 +81,11 @@ function DriverVehicleFields({ form, set, errors, opts }) {
   const { drivers, vehicles } = opts;
   return (
     <>
-      <Field label="السائق" name="driver_user_id" errors={errors}>
-        {drivers && drivers.length > 0 ? (
-          <Select name="driver_user_id" value={form.driver_user_id} onChange={set('driver_user_id')} placeholder="اختر السائق…" options={optionsFromList(drivers, 'id', (d) => `${d.full_name} — ${d.phone}`)} />
-        ) : (
-          <input name="driver_user_id" type="number" min="1" value={form.driver_user_id} onChange={set('driver_user_id')} placeholder="معرّف حساب السائق" required />
-        )}
+      <Field label="السائق" name="driver_user_id" errors={errors} hint={drivers && drivers.length === 0 ? 'لا يوجد سائقون بعد — أنشئ حساب سائق أولاً' : undefined}>
+        <Select name="driver_user_id" value={form.driver_user_id} onChange={set('driver_user_id')} placeholder="اختر السائق…" options={optionsFromList(drivers || [], 'id', (d) => `${d.full_name} — ${d.phone}`)} />
       </Field>
       <Field label="المركبة (اختياري)" name="vehicle_id" errors={errors}>
-        {vehicles && vehicles.length > 0 ? (
-          <Select name="vehicle_id" value={form.vehicle_id} onChange={set('vehicle_id')} placeholder="بدون مركبة" options={optionsFromList(vehicles, 'id', (v) => `${v.plate_number} — ${v.model}`)} />
-        ) : (
-          <input name="vehicle_id" type="number" min="1" value={form.vehicle_id} onChange={set('vehicle_id')} placeholder="معرّف المركبة (اختياري)" />
-        )}
+        <Select name="vehicle_id" value={form.vehicle_id} onChange={set('vehicle_id')} placeholder="بدون مركبة" options={optionsFromList(vehicles || [], 'id', (v) => `${v.plate_number} — ${v.model}`)} />
       </Field>
     </>
   );
@@ -156,6 +148,8 @@ export function TripDetail({ tripId }) {
   const [notice, setNotice] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [showArrive, setShowArrive] = useState(false);
+  const [departOtp, setDepartOtp] = useState(null);
 
   const act = async (fn, okMsg) => {
     setBusy(true);
@@ -163,6 +157,23 @@ export function TripDetail({ tripId }) {
     setNotice(null);
     try { await fn(); setNotice(okMsg); await detail.reload(); }
     catch (err) { setActionError(err); }
+    finally { setBusy(false); }
+  };
+
+  // Depart returns the one trip OTP (the same code the driver shows at the
+  // source handover and at the destination receipt). Surface it — the
+  // general trip resource deliberately never carries it.
+  const depart = async () => {
+    setBusy(true);
+    setActionError(null);
+    setNotice(null);
+    setDepartOtp(null);
+    try {
+      const res = await tripsApi.depart(trip.id);
+      setDepartOtp(res.otp_code || null);
+      setNotice('بدأت الرحلة — الشحنات الآن في الطريق');
+      await detail.reload();
+    } catch (err) { setActionError(err); }
     finally { setBusy(false); }
   };
 
@@ -185,6 +196,12 @@ export function TripDetail({ tripId }) {
       <div style={{ marginBottom: 10 }}><a href="#/trips">→ عودة إلى الرحلات</a></div>
       <h1 className="page-title">تفاصيل الرحلة {trip?.trip_number || ''}</h1>
       {notice && <div className="alert ok">{notice}</div>}
+      {departOtp && (
+        <div className="alert info">
+          رمز الرحلة (OTP): <strong dir="ltr" style={{ fontSize: 18 }}>{departOtp}</strong> — أعطِ هذا الرمز للسائق؛
+          يُظهره السائق نفسه عند تسليم الشحنات في فرع المصدر وعند الاستلام في فرع الوجهة.
+        </div>
+      )}
       <ErrorBox error={actionError} />
       {detail.loading && <Spinner />}
       <ErrorBox error={detail.error} onRetry={detail.reload} />
@@ -205,14 +222,17 @@ export function TripDetail({ tripId }) {
             </dl>
             <div className="btn-row" style={{ marginTop: 14 }}>
               {trip.status === 'scheduled' && (
-                <button className="btn teal" disabled={busy} onClick={() => act(() => tripsApi.depart(trip.id), 'بدأت الرحلة — الشحنات الآن في الطريق')}>بدء الرحلة (مغادرة)</button>
+                <button className="btn teal" disabled={busy} onClick={depart}>بدء الرحلة (مغادرة)</button>
               )}
               {trip.status === 'in_progress' && (
-                <button className="btn teal" disabled={busy} onClick={() => act(() => tripsApi.arrive(trip.id), 'وصلت الرحلة إلى فرع الوجهة')}>تسجيل الوصول</button>
+                <button className="btn teal" disabled={busy} onClick={() => setShowArrive(true)}>تسجيل الوصول</button>
               )}
               {(trip.status === 'scheduled' || trip.status === 'in_progress') && (
                 <button className="btn danger" disabled={busy} onClick={() => { if (window.confirm('إلغاء هذه الرحلة؟')) act(() => tripsApi.cancel(trip.id), 'تم إلغاء الرحلة'); }}>إلغاء الرحلة</button>
               )}
+            </div>
+            <div className="page-sub" style={{ marginTop: 8, marginBottom: 0 }}>
+              المغادرة والوصول ينفذهما السائق أو موظف الفرع المعني؛ إن رفض الخادم الإجراء من حساب المدير فستظهر رسالته هنا.
             </div>
           </div>
 
@@ -253,8 +273,59 @@ export function TripDetail({ tripId }) {
               </div>
             )}
           </div>
+
+          {showArrive && (
+            <ArriveOtpModal
+              trip={trip}
+              onClose={() => setShowArrive(false)}
+              onDone={() => { setShowArrive(false); setNotice('وصلت الرحلة إلى فرع الوجهة'); detail.reload(); }}
+            />
+          )}
         </>
       )}
     </div>
+  );
+}
+
+// Arrival requires the same 6-digit trip OTP the driver shows at the
+// destination receipt (generated at depart, one code per trip).
+function ArriveOtpModal({ trip, onClose, onDone }) {
+  const [code, setCode] = useState('');
+  const [errors, setErrors] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true); setError(null); setErrors(null);
+    try {
+      await tripsApi.arrive(trip.id, code.trim());
+      onDone();
+    } catch (err) {
+      setErrors(err.errors || null);
+      setError(err.errors ? null : err);
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <Modal title={`تسجيل وصول الرحلة ${trip.trip_number || ''}`} onClose={onClose}>
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        <div className="page-sub">
+          أدخل رمز الرحلة (OTP) المكوّن من 6 أرقام الذي يُظهره السائق عند الاستلام في فرع الوجهة.
+          رمز خاطئ أو مفقود يرفضه الخادم برسالة خطأ.
+        </div>
+        <Field label="رمز الرحلة (OTP)" name="code" errors={errors}>
+          <input
+            name="code" value={code} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+            placeholder="6 أرقام" dir="ltr" style={{ textAlign: 'right', letterSpacing: 4, fontSize: 18 }} required
+          />
+        </Field>
+        <div className="btn-row">
+          <button className="btn primary" disabled={busy || code.length !== 6}>{busy ? 'جارٍ التحقق…' : 'تأكيد الوصول'}</button>
+          <button type="button" className="btn" onClick={onClose}>إلغاء</button>
+        </div>
+      </form>
+    </Modal>
   );
 }
