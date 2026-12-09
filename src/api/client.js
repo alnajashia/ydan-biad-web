@@ -100,4 +100,15 @@ export function qs(params = {}) {
   return '?' + new URLSearchParams(clean).toString();
 }
 
+// Identity images are stored on the Laravel `public` disk as paths like
+// `identity/abc.jpg` and served under /storage. The API returns the raw
+// stored path, so build a browser URL from the API origin (the base URL
+// minus its trailing /api). Absolute URLs pass through untouched.
+export function imageUrl(path) {
+  if (!path) return null;
+  if (/^https?:\/\//i.test(path) || path.startsWith('/')) return path;
+  const origin = BASE.replace(/\/api$/, '');
+  return `${origin}/storage/${path.replace(/^\//, '')}`;
+}
+
 export { BASE as API_BASE };

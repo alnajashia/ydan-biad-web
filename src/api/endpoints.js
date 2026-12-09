@@ -13,6 +13,12 @@ export const usersApi = {
   get: (id) => api(`/users/${id}`),
   create: (formData) => api('/users', { method: 'POST', form: formData }),
   update: (id, body) => api(`/users/${id}`, { method: 'PATCH', body }),
+  // Multipart update (identity image replacement): PHP does not parse
+  // multipart bodies on PATCH, so this posts with _method spoofing.
+  updateForm: (id, formData) => {
+    formData.append('_method', 'PATCH');
+    return api(`/users/${id}`, { method: 'POST', form: formData });
+  },
   remove: (id) => api(`/users/${id}`, { method: 'DELETE' }),
   activate: (id) => api(`/users/${id}/activate`, { method: 'PATCH' }),
   suspend: (id) => api(`/users/${id}/suspend`, { method: 'PATCH' }),
@@ -23,7 +29,6 @@ export const employeesApi = {
   create: (body) => api('/employees', { method: 'POST', body }),
   update: (id, body) => api(`/employees/${id}`, { method: 'PATCH', body }),
   remove: (id) => api(`/employees/${id}`, { method: 'DELETE' }),
-  myProfile: () => api('/employee/profile'),
 };
 
 export const jobsApi = {
@@ -62,7 +67,28 @@ export const fleetApi = {
   drivers: () => api('/drivers'),
 };
 
-// ---------- trips (admin + employee) ----------
+// ---------- admin: parcel-type requests ----------
+export const parcelTypeRequestsApi = {
+  list: (params = {}) => api(`/admin/parcel-types/requests${qs({ per_page: 25, ...params })}`),
+  approve: (id) => api(`/admin/parcel-types/requests/${id}/approve`, { method: 'POST' }),
+  reject: (id) => api(`/admin/parcel-types/requests/${id}/reject`, { method: 'POST' }),
+};
+
+// ---------- admin: branch schedules (holidays + working days) ----------
+export const holidaysApi = {
+  list: (params = {}) => api(`/holidays${qs({ per_page: 100, ...params })}`),
+  create: (body) => api('/holidays', { method: 'POST', body }),
+  remove: (id) => api(`/holidays/${id}`, { method: 'DELETE' }),
+};
+
+export const workingDaysApi = {
+  // branch_id is required: the backend answers 422 without one.
+  list: (branchId) => api(`/working-days${qs({ branch_id: branchId })}`),
+  // Upsert one weekday for a branch.
+  save: (body) => api('/working-days', { method: 'POST', body }),
+};
+
+// ---------- trips (admin) ----------
 export const tripsApi = {
   list: (params = {}) => api(`/trips${qs({ per_page: 25, ...params })}`),
   get: (id) => api(`/trips/${id}`),
@@ -74,7 +100,7 @@ export const tripsApi = {
   unassignShipment: (tripId, shipmentId) =>
     api(`/trips/${tripId}/shipments/${shipmentId}`, { method: 'DELETE' }),
   depart: (id) => api(`/trips/${id}/depart`, { method: 'POST' }),
-  arrive: (id) => api(`/trips/${id}/arrive`, { method: 'POST' }),
+  arrive: (id, code) => api(`/trips/${id}/arrive`, { method: 'POST', body: { code } }),
   cancel: (id) => api(`/trips/${id}/cancel`, { method: 'POST' }),
 };
 
@@ -86,19 +112,13 @@ export const reportsApi = {
   revenue: (params = {}) => api(`/admin/reports/revenue${qs(params)}`),
 };
 
-// ---------- employee console ----------
-export const employeeApi = {
-  searchShipments: (params = {}) => api(`/employee/shipments/search${qs({ per_page: 25, ...params })}`),
-  shipment: (id) => api(`/employee/shipments/${id}`),
-  transferToWarehouse: (id) => api(`/employee/shipments/${id}/transfer-to-warehouse`, { method: 'POST' }),
-  createShipment: (body) => api('/employee/shipments', { method: 'POST', body }),
-  verifyBranchHandover: (shipmentId, code) =>
-    api(`/shipments/${shipmentId}/verify-branch-handover`, { method: 'POST', body: { code } }),
-};
-
-// ---------- customers (for selects) ----------
+// ---------- customers (admin-managed customer profiles: the address
+// fields of a customer user live here, not on /users) ----------
 export const customersApi = {
   list: (page = 1, perPage = 100) => api(`/customers${qs({ page, per_page: perPage })}`),
+  get: (id) => api(`/customers/${id}`),
+  create: (body) => api('/customers', { method: 'POST', body }),
+  update: (id, body) => api(`/customers/${id}`, { method: 'PATCH', body }),
 };
 
 // ---------- shared ----------

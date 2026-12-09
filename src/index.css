@@ -181,3 +181,7 @@ table.tbl tr.clickable:hover { background: #fff7f2; }
   .sidebar { display: none; }
   .content { padding: 16px; }
 }
+
+/* Official ydan-biad logo */
+.sidebar .brand .logo-img { height: 44px; width: 44px; border-radius: 10px; display: block; }
+.login-card .brand .logo-img { height: 72px; width: 72px; border-radius: 14px; margin: 0 auto; display: block; }

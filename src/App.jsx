@@ -5,13 +5,14 @@ import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Users from './pages/Users';
 import Employees from './pages/Employees';
+import Jobs from './pages/Jobs';
 import Locations from './pages/Locations';
 import Fleet from './pages/Fleet';
 import { TripsList, TripDetail } from './pages/Trips';
 import Shipments from './pages/Shipments';
 import Reports from './pages/Reports';
-import EmployeeConsole from './pages/EmployeeConsole';
-import EmployeeCreateShipment from './pages/EmployeeCreateShipment';
+import ParcelTypeRequests from './pages/ParcelTypeRequests';
+import Schedules from './pages/Schedules';
 import Notifications from './pages/Notifications';
 
 function useHashRoute() {
@@ -24,9 +25,13 @@ function useHashRoute() {
   return route;
 }
 
-const ADMIN_ROUTES = ['/dashboard', '/users', '/employees', '/locations', '/fleet', '/shipments', '/reports'];
-const SHARED_ROUTES = ['/trips', '/notifications'];
-const EMPLOYEE_ROUTES = ['/console', '/console/create'];
+// Admin-only routes. Any other role is refused at login (AuthContext), so
+// reaching this shell with a non-admin user cannot happen; the guard below
+// stays as defense-in-depth.
+const ADMIN_ROUTES = [
+  '/dashboard', '/users', '/employees', '/jobs', '/locations', '/fleet',
+  '/shipments', '/reports', '/trips', '/parcel-types', '/schedules', '/notifications',
+];
 
 function Shell() {
   const { user, isAdmin } = useAuth();
@@ -35,9 +40,9 @@ function Shell() {
   useEffect(() => {
     if (!user && route !== '/login') window.location.hash = '#/login';
     if (user && (route === '/login' || route === '/')) {
-      window.location.hash = isAdmin ? '#/dashboard' : '#/console';
+      window.location.hash = '#/dashboard';
     }
-  }, [user, route, isAdmin]);
+  }, [user, route]);
 
   if (!user) return <Login />;
 
@@ -50,23 +55,24 @@ function Shell() {
       '/dashboard': <Dashboard />,
       '/users': <Users />,
       '/employees': <Employees />,
+      '/jobs': <Jobs />,
       '/locations': <Locations />,
       '/fleet': <Fleet />,
       '/shipments': <Shipments />,
       '/reports': <Reports />,
+      '/trips': <TripsList />,
+      '/parcel-types': <ParcelTypeRequests />,
+      '/schedules': <Schedules />,
+      '/notifications': <Notifications />,
     }[route];
-  } else if (EMPLOYEE_ROUTES.includes(route)) {
-    page = route === '/console' ? <EmployeeConsole /> : <EmployeeCreateShipment />;
-  } else if (SHARED_ROUTES.includes(route)) {
-    page = route === '/trips' ? <TripsList /> : <Notifications />;
   }
 
   if (!page) {
-    // Route not allowed for this role (or unknown): send the user home.
+    // Unknown route (or a non-admin session): send the user home.
     return (
       <Layout route={route}>
         <div className="alert info">
-          هذه الصفحة غير متاحة لحسابك. <a href={isAdmin ? '#/dashboard' : '#/console'}>العودة إلى الصفحة الرئيسية</a>
+          هذه الصفحة غير متاحة لحسابك. <a href="#/dashboard">العودة إلى الصفحة الرئيسية</a>
         </div>
       </Layout>
     );

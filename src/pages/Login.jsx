@@ -16,8 +16,8 @@ export default function Login() {
     setError(null);
     setFieldErrors(null);
     try {
-      const user = await login(phone, password);
-      window.location.hash = user.role === 'admin' ? '#/dashboard' : '#/console';
+      await login(phone, password);
+      window.location.hash = '#/dashboard';
     } catch (err) {
       setFieldErrors(err.errors || null);
       setError(err.message || 'تعذر تسجيل الدخول');
@@ -30,8 +30,8 @@ export default function Login() {
     <div className="login-wrap">
       <div className="login-card">
         <div className="brand">
-          <div className="logo">يداً <span>بيد</span></div>
-          <div style={{ color: 'var(--muted)', fontSize: 14 }}>لوحة تحكم الإدارة وموظفي الفروع</div>
+          <img src="/logo-ydan-biad.png" alt="يد بيد" className="logo-img" />
+          <div style={{ color: 'var(--muted)', fontSize: 14 }}>لوحة تحكم مدير النظام</div>
         </div>
         <form className="card" onSubmit={submit}>
           {error && <div className="alert error">{error}</div>}
@@ -51,7 +51,7 @@ export default function Login() {
             {busy ? 'جارٍ تسجيل الدخول…' : 'تسجيل الدخول'}
           </button>
           <p style={{ color: 'var(--muted)', fontSize: 12.5, marginBottom: 0 }}>
-            هذه اللوحة مخصصة لمدير النظام وموظفي الفروع. حسابات العملاء والموصّلين والسائقين تستخدم تطبيقات الجوال الخاصة بها.
+            هذه اللوحة مخصصة لمدير النظام فقط. حسابات العملاء والموصّلين والسائقين وموظفي الفروع تستخدم تطبيقاتها ووحدات التحكم الخاصة بها.
           </p>
         </form>
       </div>

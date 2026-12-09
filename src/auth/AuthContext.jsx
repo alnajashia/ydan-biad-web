@@ -4,7 +4,10 @@ import { tokenStore } from '../api/client';
 
 const AuthContext = createContext(null);
 
-export const STAFF_ROLES = ['admin', 'employee'];
+// Admin-only console: every other role is refused at login with an honest
+// message and its tokens are never stored. Server-side role enforcement
+// already exists; this is defense-in-depth in the UI.
+export const STAFF_ROLES = ['admin'];
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => tokenStore.user);
@@ -13,7 +16,7 @@ export function AuthProvider({ children }) {
     const data = await authApi.login(phone, password);
     if (!STAFF_ROLES.includes(data.user?.role)) {
       // Do not persist tokens for roles this console is not built for.
-      const err = new Error('هذا الحساب ليس حساب مدير أو موظف فرع. لوحة التحكم مخصصة للإدارة وموظفي الفروع فقط.');
+      const err = new Error('هذا الحساب ليس حساب مدير نظام. هذه اللوحة مخصصة لمدير النظام فقط؛ لبقية الأدوار تطبيقات ووحدات تحكم خاصة بها.');
       err.code = 'ROLE_NOT_ALLOWED';
       throw err;
     }
@@ -38,7 +41,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, refreshUser, isAdmin: user?.role === 'admin', isEmployee: user?.role === 'employee' }}>
+    <AuthContext.Provider value={{ user, login, logout, refreshUser, isAdmin: user?.role === 'admin' }}>
       {children}
     </AuthContext.Provider>
   );

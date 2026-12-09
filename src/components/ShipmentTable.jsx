@@ -1,6 +1,6 @@
 import { SHIPMENT_STATUSES, fmtMoney, fmtNum, label, statusBadgeClass } from '../utils/labels';
 
-// Shared shipments table used by Reports, admin Shipments and the employee console.
+// Shared shipments table used by Reports and admin Shipments.
 export default function ShipmentTable({ items, onRowClick, showCustomer = false }) {
   if (!items || items.length === 0) return null;
   return (

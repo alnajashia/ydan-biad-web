@@ -81,12 +81,9 @@ export default function Employees() {
         )}
       </div>
 
-      <JobsSection
-        jobs={jobItems}
-        loading={jobs.loading}
-        error={jobs.error}
-        onReload={jobs.reload}
-      />
+      <div className="page-sub" style={{ marginTop: 18 }}>
+        تُدار المسميات الوظيفية من <a href="#/jobs">صفحة الوظائف</a> — وتظهر هنا في نموذج الموظف.
+      </div>
 
       {showForm && (
         <EmployeeFormModal
@@ -99,113 +96,6 @@ export default function Employees() {
         />
       )}
     </div>
-  );
-}
-
-function JobsSection({ jobs, loading, error, onReload }) {
-  const [showForm, setShowForm] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const [notice, setNotice] = useState(null);
-  const [actionError, setActionError] = useState(null);
-
-  const remove = async (job) => {
-    if (!window.confirm(`حذف وظيفة «${job.name}»؟`)) return;
-    setActionError(null);
-    try {
-      await jobsApi.remove(job.id);
-      setNotice('تم حذف الوظيفة');
-      onReload();
-    } catch (err) { setActionError(err); }
-  };
-
-  return (
-    <div style={{ marginTop: 24 }}>
-      <h2 className="page-title" style={{ fontSize: 20 }}>الوظائف</h2>
-      <div className="page-sub">المسميات الوظيفية المتاحة لملفات الموظفين — تُدار من هنا وتظهر في نموذج الموظف</div>
-
-      {notice && <div className="alert ok">{notice}</div>}
-      <ErrorBox error={actionError} />
-      <div className="toolbar">
-        <button className="btn primary" onClick={() => { setEditing(null); setShowForm(true); }}>+ وظيفة جديدة</button>
-      </div>
-
-      <div className="card">
-        {loading && <Spinner />}
-        <ErrorBox error={error} onRetry={onReload} />
-        {!loading && jobs.length === 0 && <Empty text="لا توجد وظائف بعد" />}
-        {jobs.length > 0 && (
-          <div className="table-wrap">
-            <table className="tbl">
-              <thead><tr><th>الوظيفة</th><th>إجراءات</th></tr></thead>
-              <tbody>
-                {jobs.map((job) => (
-                  <tr key={job.id}>
-                    <td>{job.name}</td>
-                    <td>
-                      <div className="btn-row">
-                        <button className="btn small" onClick={() => { setEditing(job); setShowForm(true); }}>تعديل الاسم</button>
-                        <button className="btn small danger" onClick={() => remove(job)}>حذف</button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {showForm && (
-        <JobFormModal
-          job={editing}
-          onClose={() => setShowForm(false)}
-          onDone={() => { setShowForm(false); setNotice(editing ? 'تم تحديث الوظيفة' : 'تمت إضافة الوظيفة'); onReload(); }}
-        />
-      )}
-    </div>
-  );
-}
-
-function JobFormModal({ job, onClose, onDone }) {
-  const isEdit = !!job;
-  const [name, setName] = useState(job?.name || '');
-  const [errors, setErrors] = useState(null);
-  const [error, setError] = useState(null);
-  const [busy, setBusy] = useState(false);
-
-  const submit = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    setErrors(null);
-    try {
-      if (isEdit) {
-        await jobsApi.update(job.id, { name });
-      } else {
-        await jobsApi.create({ name });
-      }
-      onDone();
-    } catch (err) {
-      setErrors(err.errors || null);
-      setError(err.errors ? null : err);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Modal title={isEdit ? 'تعديل وظيفة' : 'وظيفة جديدة'} onClose={onClose}>
-      <form onSubmit={submit}>
-        <ErrorBox error={error} />
-        <Field label="اسم الوظيفة" name="name" errors={errors}>
-          <input name="name" value={name} onChange={(e) => setName(e.target.value)} required />
-        </Field>
-        <div className="btn-row">
-          <button className="btn primary" disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'حفظ'}</button>
-          <button type="button" className="btn" onClick={onClose}>إلغاء</button>
-        </div>
-      </form>
-    </Modal>
   );
 }
 
@@ -251,14 +141,16 @@ function EmployeeFormModal({ employee, users, branches, jobs, onClose, onDone })
     }
   };
 
-  const employeeUsers = users.filter((u) => u.role === 'employee');
+  // Employee profiles link a user 1:1. Branch managers hold an employee
+  // profile too (per the backend TripAuthorizer), so both roles qualify.
+  const employeeUsers = users.filter((u) => u.role === 'employee' || u.role === 'branch_manager');
 
   return (
     <Modal title={isEdit ? 'تعديل موظف' : 'موظف جديد'} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
         {!isEdit && (
-          <Field label="حساب المستخدم (بدور موظف)" name="user_id" errors={errors} hint={employeeUsers.length === 0 ? 'لا توجد حسابات بدور «موظف» بعد — أنشئ الحساب أولاً من صفحة المستخدمين' : undefined}>
+          <Field label="حساب المستخدم (بدور موظف أو مدير فرع)" name="user_id" errors={errors} hint={employeeUsers.length === 0 ? 'لا توجد حسابات بدور «موظف» أو «مدير فرع» بعد — أنشئ الحساب أولاً من صفحة المستخدمين' : undefined}>
             <Select
               name="user_id" value={form.user_id} onChange={set('user_id')} placeholder="اختر الحساب…"
               options={optionsFromList(employeeUsers, 'id', (u) => `${u.full_name} — ${u.phone}`)}

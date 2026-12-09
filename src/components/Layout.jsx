@@ -3,6 +3,8 @@ import { useAuth } from '../auth/AuthContext';
 import { notificationsApi } from '../api/endpoints';
 import { ROLES, label } from '../utils/labels';
 
+// Admin-only navigation. The employee branch console used to live here;
+// it moved to the branch-manager repo — this console serves role=admin only.
 const ADMIN_NAV = [
   { section: 'عام' },
   { href: '#/dashboard', text: 'لوحة المؤشرات' },
@@ -11,25 +13,19 @@ const ADMIN_NAV = [
   { section: 'الإدارة' },
   { href: '#/users', text: 'المستخدمون' },
   { href: '#/employees', text: 'الموظفون' },
+  { href: '#/jobs', text: 'الوظائف' },
   { href: '#/locations', text: 'الفروع والمدن والتسعير' },
   { href: '#/fleet', text: 'الأسطول والسائقون' },
   { section: 'العمليات' },
   { href: '#/trips', text: 'الرحلات' },
-  { href: '#/notifications', text: 'الإشعارات' },
-];
-
-const EMPLOYEE_NAV = [
-  { section: 'وحدة تحكم الفرع' },
-  { href: '#/console', text: 'بحث الشحنات' },
-  { href: '#/console/create', text: 'إنشاء شحنة في الفرع' },
-  { href: '#/trips', text: 'الرحلات' },
+  { href: '#/parcel-types', text: 'طلبات أنواع الطرود' },
+  { href: '#/schedules', text: 'العطل وأيام العمل' },
   { href: '#/notifications', text: 'الإشعارات' },
 ];
 
 export default function Layout({ route, children }) {
-  const { user, logout, isAdmin } = useAuth();
+  const { user, logout } = useAuth();
   const [unread, setUnread] = useState(0);
-  const nav = isAdmin ? ADMIN_NAV : EMPLOYEE_NAV;
 
   useEffect(() => {
     let alive = true;
@@ -47,11 +43,11 @@ export default function Layout({ route, children }) {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <div className="logo">يداً <span>بيد</span></div>
-          <div className="sub">{isAdmin ? 'لوحة مدير النظام' : 'وحدة تحكم موظفي الفروع'}</div>
+          <img src="/logo-ydan-biad.png" alt="يد بيد" className="logo-img" />
+          <div className="sub">لوحة مدير النظام</div>
         </div>
         <nav>
-          {nav.map((item, i) =>
+          {ADMIN_NAV.map((item, i) =>
             item.section ? (
               <div key={i} className="nav-section">{item.section}</div>
             ) : (
