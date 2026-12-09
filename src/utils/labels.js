@@ -19,12 +19,6 @@ export const GENDERS = { male: 'ذكر', female: 'أنثى' };
 
 export const IDENTITY_TYPES = { national_id: 'بطاقة وطنية', passport: 'جواز سفر' };
 
-export const JOB_TITLES = {
-  receptionist: 'موظف استقبال',
-  warehouse_keeper: 'أمين مخزن',
-  branch_supervisor: 'مشرف فرع',
-};
-
 export const BRANCH_STATUSES = { active: 'نشط', inactive: 'غير نشط' };
 
 export const VEHICLE_TYPES = {

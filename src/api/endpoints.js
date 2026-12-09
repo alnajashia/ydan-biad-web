@@ -26,6 +26,13 @@ export const employeesApi = {
   myProfile: () => api('/employee/profile'),
 };
 
+export const jobsApi = {
+  list: (page = 1, perPage = 100) => api(`/jobs${qs({ page, per_page: perPage })}`),
+  create: (body) => api('/jobs', { method: 'POST', body }),
+  update: (id, body) => api(`/jobs/${id}`, { method: 'PATCH', body }),
+  remove: (id) => api(`/jobs/${id}`, { method: 'DELETE' }),
+};
+
 // ---------- admin: locations & pricing ----------
 export const locationsApi = {
   branches: (page = 1, perPage = 100) => api(`/branches${qs({ page, per_page: perPage })}`),
