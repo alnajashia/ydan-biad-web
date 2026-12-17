@@ -915,6 +915,43 @@ table.tbl tr.clickable {
   accent-color: var(--fy-brand-primary);
 }
 
+/* Branch shipment-permissions matrix (actions x scopes) */
+table.tbl.perm-matrix th,
+table.tbl.perm-matrix td {
+  text-align: center;
+  white-space: nowrap;
+}
+
+table.tbl.perm-matrix th:first-child,
+table.tbl.perm-matrix td:first-child {
+  text-align: right;
+}
+
+[dir='ltr'] table.tbl.perm-matrix th:first-child,
+[dir='ltr'] table.tbl.perm-matrix td:first-child {
+  text-align: left;
+}
+
+table.tbl.perm-matrix input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--fy-brand-primary);
+  cursor: pointer;
+}
+
+table.tbl.perm-matrix input[type='checkbox']:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.perm-scope-notes {
+  margin: 10px 0 0;
+  padding-inline-start: 18px;
+  color: var(--fy-text-secondary);
+  font-size: 0.8rem;
+  line-height: 1.9;
+}
+
 .alert {
   border-radius: 12px;
   padding: 12px 16px;
