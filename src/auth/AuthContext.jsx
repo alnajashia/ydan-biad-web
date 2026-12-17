@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { authApi } from '../api/endpoints';
 import { tokenStore } from '../api/client';
+import { ACCOUNT_SUSPENDED_EVENT } from '../utils/apiErrors';
 
 const AuthContext = createContext(null);
 
@@ -11,6 +12,15 @@ export const STAFF_ROLES = ['admin'];
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => tokenStore.user);
+
+  // The API client clears stored tokens and redirects to #/login when a
+  // mid-session request reports the account suspended; drop the in-memory
+  // user too, or the shell would bounce #/login straight back home.
+  useEffect(() => {
+    const onSuspended = () => setUser(null);
+    window.addEventListener(ACCOUNT_SUSPENDED_EVENT, onSuspended);
+    return () => window.removeEventListener(ACCOUNT_SUSPENDED_EVENT, onSuspended);
+  }, []);
 
   const login = useCallback(async (phone, password) => {
     const data = await authApi.login(phone, password);

@@ -17,6 +17,7 @@ export const API_ERROR_MESSAGES = {
   ar: {
     credentials: 'رقم الهاتف أو كلمة المرور غير صحيحة',
     suspended: 'حسابك موقوف، تواصل مع مدير النظام',
+    suspendedSession: 'تم إيقاف حسابك',
     network: 'تعذر الاتصال بالخادم. تحقق من الشبكة وحاول مرة أخرى.',
     validation: 'تحقق من البيانات المدخلة وحاول مرة أخرى',
     required: 'هذا الحقل مطلوب',
@@ -36,6 +37,7 @@ export const API_ERROR_MESSAGES = {
   en: {
     credentials: 'Phone number or password is incorrect',
     suspended: 'Your account is suspended. Contact the system administrator.',
+    suspendedSession: 'Your account has been suspended',
     network: 'Could not connect to the server. Check your network and try again.',
     validation: 'Check the entered data and try again',
     required: 'This field is required',
@@ -259,4 +261,58 @@ export function currentUiLang() {
   } catch { /* storage unavailable */ }
   if (typeof document !== 'undefined' && document.documentElement.lang === 'en') return 'en';
   return 'ar';
+}
+
+// --- Mid-session account suspension -------------------------------------
+// If ANY request during a session answers that the signed-in account is
+// suspended / not active, the API client clears the session, redirects to
+// the login page and the login page shows «تم إيقاف حسابك» (English UI:
+// "Your account has been suspended") instead of a stuck screen or raw
+// English text. AuthContext listens for this event to drop its user
+// state (otherwise the shell would bounce #/login back to the home page),
+// and the notice flag survives the redirect so Login can display it.
+export const ACCOUNT_SUSPENDED_EVENT = 'yb:account-suspended';
+export const ACCOUNT_SUSPENDED_NOTICE_KEY = 'yb_account_suspended_notice';
+
+export function markAccountSuspendedNotice() {
+  try { sessionStorage.setItem(ACCOUNT_SUSPENDED_NOTICE_KEY, '1'); } catch { /* storage unavailable */ }
+}
+
+export function consumeAccountSuspendedNotice() {
+  try {
+    const marked = sessionStorage.getItem(ACCOUNT_SUSPENDED_NOTICE_KEY) === '1';
+    if (marked) sessionStorage.removeItem(ACCOUNT_SUSPENDED_NOTICE_KEY);
+    return marked;
+  } catch {
+    return false;
+  }
+}
+
+// Strict on purpose: an admin acting on ANOTHER user must never be logged
+// out by a message like "user is already suspended". Detection is:
+//  1. a backend machine code (account_suspended, account_not_active, …)
+//     in code / error_code / error — any status; or
+//  2. the exact second-person wording «تم إيقاف حسابك» — any status; or
+//  3. second-person / this-account wording ("This account is not
+//     active.", "Your account has been suspended", «حسابك موقوف» …)
+//     in message or field errors with status 401/403.
+const SUSPENDED_SESSION_EXACT_RE = /تم إيقاف حسابك/i;
+const SUSPENDED_SESSION_RE =
+  /this account is not active|your account (is|has been) (suspended|disabled|blocked|deactivated|inactive)|account (is|has been) suspended|account suspended|هذا الحساب (موقوف|غير مفعّل|غير مفعل|معطّل|محظور)|حسابك (موقوف|غير مفعّل|غير مفعل|بانتظار|معطّل|محظور)/i;
+
+export function isAccountSuspendedError({ status, code, message, errors } = {}) {
+  const normalizedCode = typeof code === 'string' ? code.trim().toLowerCase() : '';
+  if (SUSPENDED_CODES.has(normalizedCode)) return true;
+  const texts = [];
+  if (typeof message === 'string' && message.trim()) texts.push(message.trim());
+  if (errors && typeof errors === 'object') {
+    for (const list of Object.values(errors)) {
+      for (const item of Array.isArray(list) ? list : [list]) {
+        if (typeof item === 'string' && item.trim()) texts.push(item.trim());
+      }
+    }
+  }
+  if (texts.some((text) => SUSPENDED_SESSION_EXACT_RE.test(text))) return true;
+  if (status !== 401 && status !== 403) return false;
+  return texts.some((text) => SUSPENDED_SESSION_RE.test(text));
 }

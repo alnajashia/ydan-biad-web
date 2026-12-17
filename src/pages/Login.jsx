@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Globe } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { Field } from '../components/ui';
 import { PasswordInput } from '../components/fields';
 import { useLang } from '../i18n/LanguageContext';
-import { loginErrorPresentation } from '../utils/apiErrors';
+import {
+  ACCOUNT_SUSPENDED_EVENT, API_ERROR_MESSAGES, consumeAccountSuspendedNotice,
+  loginErrorPresentation,
+} from '../utils/apiErrors';
 
 export default function Login() {
   const { login } = useAuth();
@@ -14,11 +17,24 @@ export default function Login() {
   const [error, setError] = useState(null);
   const [fieldErrors, setFieldErrors] = useState(null);
   const [busy, setBusy] = useState(false);
+  // «تم إيقاف حسابك» notice after a mid-session suspension redirect.
+  const [suspendedNotice, setSuspendedNotice] = useState(false);
+
+  useEffect(() => {
+    if (consumeAccountSuspendedNotice()) setSuspendedNotice(true);
+    const onSuspended = () => {
+      consumeAccountSuspendedNotice();
+      setSuspendedNotice(true);
+    };
+    window.addEventListener(ACCOUNT_SUSPENDED_EVENT, onSuspended);
+    return () => window.removeEventListener(ACCOUNT_SUSPENDED_EVENT, onSuspended);
+  }, []);
 
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
+    setSuspendedNotice(false);
     setFieldErrors(null);
     try {
       await login(phone, password);
@@ -59,6 +75,9 @@ export default function Login() {
 
         <form className="fy-card" onSubmit={submit}>
           {error && <div className="alert error">{error}</div>}
+          {!error && suspendedNotice && (
+            <div className="alert error">{API_ERROR_MESSAGES[lang].suspendedSession}</div>
+          )}
           <Field label={t('login.phoneLabel')} name="phone" errors={fieldErrors}>
             <input
               name="phone"

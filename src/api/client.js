@@ -5,7 +5,9 @@
 //   Arabic UI never receives raw English errors; backend Arabic is kept
 //   as-is and known English errors are mapped to Arabic.
 import {
-  API_ERROR_MESSAGES, currentUiLang, localizeApiMessage, localizeFieldErrors,
+  ACCOUNT_SUSPENDED_EVENT, API_ERROR_MESSAGES, currentUiLang,
+  isAccountSuspendedError, localizeApiMessage, localizeFieldErrors,
+  markAccountSuspendedNotice,
 } from '../utils/apiErrors';
 
 const BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api').replace(/\/$/, '');
@@ -24,6 +26,11 @@ export class ApiError extends Error {
   }
 }
 
+// Set once a mid-session suspension has been handled, so parallel failing
+// requests do not repeat the clear/redirect; reset when a new session is
+// saved (login or token refresh).
+let suspendedSessionHandled = false;
+
 export const tokenStore = {
   get access() { return localStorage.getItem(LS_ACCESS); },
   get refresh() { return localStorage.getItem(LS_REFRESH); },
@@ -31,7 +38,10 @@ export const tokenStore = {
     try { return JSON.parse(localStorage.getItem(LS_USER) || 'null'); } catch { return null; }
   },
   save({ access_token, refresh_token, user }) {
-    if (access_token) localStorage.setItem(LS_ACCESS, access_token);
+    if (access_token) {
+      localStorage.setItem(LS_ACCESS, access_token);
+      suspendedSessionHandled = false;
+    }
     if (refresh_token) localStorage.setItem(LS_REFRESH, refresh_token);
     if (user) localStorage.setItem(LS_USER, JSON.stringify(user));
   },
@@ -43,6 +53,19 @@ export const tokenStore = {
 };
 
 let refreshing = null;
+
+// Mid-session suspension: clear tokens/user immediately, leave a notice
+// for the login page («تم إيقاف حسابك»), notify AuthContext so its user
+// state drops (the shell would otherwise bounce #/login back home), and
+// redirect to the login page.
+function handleAccountSuspended() {
+  if (suspendedSessionHandled) return;
+  suspendedSessionHandled = true;
+  tokenStore.clear();
+  markAccountSuspendedNotice();
+  window.dispatchEvent(new CustomEvent(ACCOUNT_SUSPENDED_EVENT));
+  if (window.location.hash !== '#/login') window.location.hash = '#/login';
+}
 
 async function rawRequest(path, { method = 'GET', body, form, auth = true } = {}) {
   const headers = { Accept: 'application/json' };
@@ -76,6 +99,22 @@ async function rawRequest(path, { method = 'GET', body, form, auth = true } = {}
         ? API_ERROR_MESSAGES[lang].server
         : API_ERROR_MESSAGES[lang].generic,
     });
+    // Any mid-session request (not the login attempt itself, whose
+    // suspended message is presented on the login form) that reports the
+    // signed-in account suspended/not active ends the session at once.
+    const hasSession = Boolean(tokenStore.access || tokenStore.refresh || tokenStore.user);
+    if (
+      path !== '/login' && hasSession &&
+      isAccountSuspendedError({
+        status: res.status, code, message: json?.message, errors: json?.errors,
+      })
+    ) {
+      handleAccountSuspended();
+      throw new ApiError(
+        res.status, API_ERROR_MESSAGES[lang].suspendedSession, null, json,
+        code || 'account_suspended',
+      );
+    }
     throw new ApiError(
       res.status, message, localizeFieldErrors(json?.errors, lang), json, code,
     );
