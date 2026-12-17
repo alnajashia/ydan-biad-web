@@ -41,52 +41,93 @@ export const BRANCH_STATUSES = {
   suspended: { ar: 'موقوف', en: 'Suspended' },
 };
 
-// Per-branch shipment visibility permission (branches.shipment_visibility,
-// default 'own'). `ar`/`en` are the short labels shown in the table and
-// filters; `arDesc`/`enDesc` are the full explanation of what the branch
-// can see, shown in the selector and the dedicated action.
-export const SHIPMENT_VISIBILITY_MODES = {
+// Per-branch shipment permissions (branches.shipment_permissions):
+// { view: [scopes], create: [scopes], edit: [scopes], delete: [scopes] }
+// where each scope is one of all|branch|warehouse|district|city.
+// `ar`/`en` are the short labels; `arDesc`/`enDesc` explain the scope.
+export const SHIPMENT_PERMISSION_ACTIONS = {
+  view: { ar: 'عرض', en: 'View' },
+  create: { ar: 'إضافة', en: 'Create' },
+  edit: { ar: 'تعديل', en: 'Edit' },
+  delete: { ar: 'حذف', en: 'Delete' },
+};
+
+export const SHIPMENT_PERMISSION_SCOPES = {
   all: {
     ar: 'كل الشحنات', en: 'All Shipments',
-    arDesc: 'كل الشحنات', enDesc: 'All shipments',
+    arDesc: 'كل الشحنات في النظام كله، أياً كان فرعها أو مدينتها',
+    enDesc: 'Every shipment in the whole system, whatever its branch or city',
   },
-  own: {
-    ar: 'شحنات الفرع فقط', en: 'Branch Shipments Only',
-    arDesc: 'شحنات الفرع المرسلة منه والمستلمة إليه',
-    enDesc: 'Shipments sent from and received by the branch',
+  branch: {
+    ar: 'شحنات الفرع', en: 'Branch Shipments',
+    arDesc: 'شحنات هذا الفرع المرسلة منه والمستلمة إليه',
+    enDesc: 'Shipments sent from and received by this branch',
   },
   warehouse: {
-    ar: 'مخزن الفرع فقط', en: 'Branch Warehouse Only',
-    arDesc: 'الشحنات الموجودة في مخزن الفرع فقط',
-    enDesc: 'Only shipments currently in the branch warehouse',
+    ar: 'مخزن الفرع', en: 'Branch Warehouse',
+    arDesc: 'الشحنات الموجودة حالياً في مخزن هذا الفرع فقط',
+    enDesc: 'Only shipments currently in this branch\'s warehouse',
   },
   district: {
     ar: 'شحنات المديرية', en: 'District Shipments',
-    arDesc: 'شحنات المديرية نفسها', enDesc: 'Shipments of the same district',
+    arDesc: 'شحنات المديرية التي يقع فيها الفرع',
+    enDesc: 'Shipments of the district this branch is in',
+  },
+  city: {
+    ar: 'شحنات المدينة', en: 'City Shipments',
+    arDesc: 'شحنات المدينة التي يقع فيها الفرع',
+    enDesc: 'Shipments of the city this branch is in',
   },
 };
 
-// The backend default is 'own', so a missing value displays as 'own';
-// an unknown non-empty value passes through untouched (label() then
-// shows it raw instead of silently claiming a known mode).
-export function normalizeVisibility(value) {
-  return value === null || value === undefined || value === '' ? 'own' : value;
-}
+// Default for a new branch: its own shipments for every action.
+export const DEFAULT_SHIPMENT_PERMISSIONS = {
+  view: ['branch'], create: ['branch'], edit: ['branch'], delete: ['branch'],
+};
 
-export function visibilityDescription(value, lang) {
-  const entry = SHIPMENT_VISIBILITY_MODES[normalizeVisibility(value)];
-  if (!entry) return String(value);
-  return currentLang(lang) === 'en' ? entry.enDesc : entry.arDesc;
-}
+// Old single-mode values, only to read branches from a backend that has
+// not sent shipment_permissions yet ('own' is the new 'branch').
+const LEGACY_VISIBILITY_SCOPES = { all: 'all', own: 'branch', warehouse: 'warehouse', district: 'district' };
 
-export function visibilityBadgeClass(value) {
-  switch (normalizeVisibility(value)) {
-    case 'all': return 'amber';
-    case 'own': return 'teal';
-    case 'warehouse': return 'orange';
-    case 'district': return 'gray';
-    default: return 'gray';
+// Always returns all four actions with valid, de-duplicated scopes.
+// 'all' swallows the rest of its row. A missing/invalid value falls
+// back to the legacy shipment_visibility mode for viewing (default
+// 'branch'), with the other actions limited to the branch itself.
+export function normalizeShipmentPermissions(value, legacyVisibility) {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  if (!source) {
+    const viewScope = LEGACY_VISIBILITY_SCOPES[legacyVisibility] || 'branch';
+    return { view: [viewScope], create: ['branch'], edit: ['branch'], delete: ['branch'] };
   }
+  const out = {};
+  for (const action of Object.keys(SHIPMENT_PERMISSION_ACTIONS)) {
+    const scopes = Array.isArray(source[action])
+      ? [...new Set(source[action].filter((scope) => scope in SHIPMENT_PERMISSION_SCOPES))]
+      : [];
+    out[action] = scopes.includes('all') ? ['all'] : scopes;
+  }
+  return out;
+}
+
+export function shipmentPermissionsEqual(a, b) {
+  const left = normalizeShipmentPermissions(a);
+  const right = normalizeShipmentPermissions(b);
+  return Object.keys(SHIPMENT_PERMISSION_ACTIONS).every((action) =>
+    left[action].length === right[action].length
+    && left[action].every((scope) => right[action].includes(scope)));
+}
+
+// Compact text of one action's scopes, e.g. «شحنات الفرع + مخزن الفرع».
+export function shipmentPermissionSummary(permissions, lang, action = 'view') {
+  const scopes = normalizeShipmentPermissions(permissions)[action] || [];
+  if (scopes.length === 0) return currentLang(lang) === 'en' ? 'None' : 'لا شيء';
+  return scopes.map((scope) => label(SHIPMENT_PERMISSION_SCOPES, scope, lang)).join(' + ');
+}
+
+export function scopeDescription(scope, lang) {
+  const entry = SHIPMENT_PERMISSION_SCOPES[scope];
+  if (!entry) return String(scope);
+  return currentLang(lang) === 'en' ? entry.enDesc : entry.arDesc;
 }
 
 // Fallback labels only — the live catalog comes from
