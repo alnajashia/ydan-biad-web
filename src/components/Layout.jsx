@@ -121,7 +121,7 @@ export default function Layout({ route, children }) {
   const userInitial = (user?.full_name || 'A').trim().charAt(0);
 
   return (
-    <div className="app-shell">
+    <div className="app-shell admin-console">
       {mobileOpen && (
         <div
           className="fy-mobile-backdrop d-lg-none"

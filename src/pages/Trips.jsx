@@ -29,7 +29,7 @@ export function TripsList() {
         {tr('رحلات النقل بين الفروع: إنشاء، إسناد شحنات، مغادرة ووصول', 'Inter-branch transport trips: create, assign shipments, depart, and arrive')}
       </div>
       {notice && <div className="alert ok">{notice}</div>}
-      <div className="toolbar">
+      <div className="toolbar ui-list-toolbar">
         <Field label={tr('الحالة', 'Status')}>
           <Select
             name="status"
@@ -323,7 +323,7 @@ export function TripDetail({ tripId }) {
           </div>
 
           <div className="card">
-            <h3 className="fy-card-title mb-3">{tr('شحنات الرحلة', 'Trip Shipments')}</h3>
+            <h3 className="fy-card-title ui-card-heading">{tr('شحنات الرحلة', 'Trip Shipments')}</h3>
             {trip.status === 'scheduled' && (
               <form onSubmit={assign} style={{ marginBottom: 14 }}>
                 <ShipmentPicker

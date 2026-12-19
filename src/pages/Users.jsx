@@ -89,7 +89,7 @@ export default function Users() {
       {notice && <div className="alert ok">{notice}</div>}
       <ErrorBox error={actionError} />
 
-      <div className="toolbar">
+      <div className="toolbar ui-list-toolbar">
         <Field label={tr('بحث بالاسم أو الهاتف', 'Search by Name or Phone')}>
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tr('ابحث…', 'Search…')} />
         </Field>

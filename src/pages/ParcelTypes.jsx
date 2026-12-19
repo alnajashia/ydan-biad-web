@@ -44,7 +44,7 @@ export default function ParcelTypes() {
       {notice && <div className="alert ok">{notice}</div>}
       <ErrorBox error={actionError} />
 
-      <div className="toolbar">
+      <div className="toolbar ui-list-toolbar">
         <button className="btn primary" onClick={() => setForm({})}>{tr('+ نوع طرد جديد', '+ New Parcel Type')}</button>
       </div>
 
@@ -202,7 +202,7 @@ function RequestsSection({ onNotice, onError, onApproved }) {
         {tr('طلبات العملاء لإضافة نوع طرد جديد — الاعتماد يضيف الاسم إلى قائمة الأنواع أعلاه', 'Customer requests for a new parcel type — approving adds the name to the list above')}
       </div>
 
-      <div className="toolbar">
+      <div className="toolbar ui-list-toolbar">
         <Field label={tr('الحالة', 'Status')}>
           <Select
             name="status" value={status}

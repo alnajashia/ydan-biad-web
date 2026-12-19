@@ -73,7 +73,7 @@ export default function Employees() {
 
       {notice && <div className="alert ok">{notice}</div>}
       <ErrorBox error={actionError} />
-      <div className="toolbar">
+      <div className="toolbar ui-list-toolbar">
         <button className="btn primary" onClick={() => { setEditing(null); setShowForm(true); }}>
           {tr('+ موظف جديد', '+ New Employee')}
         </button>

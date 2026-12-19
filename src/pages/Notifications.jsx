@@ -48,7 +48,7 @@ export default function Notifications() {
       </div>
       {notice && <div className="alert ok">{notice}</div>}
       <ErrorBox error={actionError} />
-      <div className="toolbar">
+      <div className="toolbar ui-list-toolbar">
         <button className="btn teal with-icon" onClick={markAll} disabled={unread === 0 || !!busyKey}>
           <CheckCheck size={16} aria-hidden="true" />
           {busyKey === 'all' ? tr('جارٍ التعليم…', 'Marking…') : tr('تعليم الكل كمقروء', 'Mark All Read')}

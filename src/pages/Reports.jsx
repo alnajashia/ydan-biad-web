@@ -37,7 +37,7 @@ export default function Reports() {
       </div>
 
       <div className="card" style={{ marginBottom: 16 }}>
-        <div className="toolbar" style={{ marginBottom: 0 }}>
+        <div className="toolbar ui-list-toolbar" style={{ marginBottom: 0 }}>
           <Field label={tr('من تاريخ', 'From Date')}>
             <DatePicker name="from" value={filters.from} onChange={set('from')} />
           </Field>
@@ -66,18 +66,18 @@ export default function Reports() {
       </div>
 
       {summary && (
-        <div className="grid kpis" style={{ marginBottom: 16 }}>
-          <div className="card kpi accent">
-            <div className="kpi-label">{tr('عدد الشحنات المطابقة', 'Matching Shipments')}</div>
-            <div className="kpi-value">{fmtNum(summary.count)}</div>
+        <div className="grid kpis ui-stat-grid" style={{ marginBottom: 16 }}>
+          <div className="card kpi ui-stat">
+            <div className="kpi-label ui-stat-label">{tr('عدد الشحنات المطابقة', 'Matching Shipments')}</div>
+            <div className="kpi-value ui-stat-value">{fmtNum(summary.count)}</div>
           </div>
-          <div className="card kpi">
-            <div className="kpi-label">{tr('الوزن الإجمالي (كغ)', 'Total Weight (kg)')}</div>
-            <div className="kpi-value">{fmtNum(summary.total_weight)}</div>
+          <div className="card kpi ui-stat">
+            <div className="kpi-label ui-stat-label">{tr('الوزن الإجمالي (كغ)', 'Total Weight (kg)')}</div>
+            <div className="kpi-value ui-stat-value">{fmtNum(summary.total_weight)}</div>
           </div>
-          <div className="card kpi teal">
-            <div className="kpi-label">{tr('مجموع الأسعار', 'Total Revenue')}</div>
-            <div className="kpi-value">{fmtMoney(summary.total_price, lang)}</div>
+          <div className="card kpi ui-stat">
+            <div className="kpi-label ui-stat-label">{tr('مجموع الأسعار', 'Total Revenue')}</div>
+            <div className="kpi-value ui-stat-value">{fmtMoney(summary.total_price, lang)}</div>
           </div>
         </div>
       )}
@@ -94,8 +94,8 @@ export default function Reports() {
 
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <h3 className="fy-card-title">{tr('سلسلة الإيرادات', 'Revenue Series')}</h3>
-          <div className="tabs" style={{ margin: 0 }}>
+          <h3 className="fy-card-title ui-card-heading">{tr('سلسلة الإيرادات', 'Revenue Series')}</h3>
+          <div className="tabs ui-segmented-tabs" style={{ margin: 0 }}>
             <button className={groupBy === 'day' ? 'active' : ''} onClick={() => setGroupBy('day')}>
               {tr('يومي', 'Daily')}
             </button>
