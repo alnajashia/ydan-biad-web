@@ -2148,3 +2148,144 @@ a:focus-visible {
   .admin-console .ui-segmented-tabs button { flex: 1 1 auto; }
   .admin-console .toolbar .btn { flex: 1 1 auto; }
 }
+
+/* ==========================================================================
+   Add-employee modal — visual match to Ahmed's reference image (2026-12-19)
+   Header (title + subtitle + orange user-plus, round close), segmented
+   mode switch, section titles with trailing rule, 3/2-column grids,
+   locked branch field, dashed identity dropzones, left-aligned footer.
+   Presentation only — fields, validation and submit logic unchanged.
+   ========================================================================== */
+.modal-backdrop > .modal.emp-modal {
+  max-width: 1120px;
+  border-radius: 14px;
+  padding: 0;
+  overflow: hidden;
+}
+.emp-modal .modal-head {
+  align-items: flex-start;
+  padding: 20px 28px 16px;
+  margin-bottom: 0;
+}
+.emp-modal .modal-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.28rem;
+  font-weight: 800;
+}
+.emp-modal-icon { color: var(--fy-brand-primary); flex-shrink: 0; }
+.emp-modal .modal-subtitle {
+  margin: 3px 0 0;
+  font-size: 0.84rem;
+  color: var(--fy-text-secondary);
+}
+.emp-modal .modal-close {
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 50%;
+  background: var(--fy-bg-hover);
+  font-size: 1.15rem;
+  flex-shrink: 0;
+}
+.emp-modal form { padding: 22px 28px 0; }
+.emp-modal .emp-segmented {
+  border: none;
+  background: var(--fy-bg-hover);
+  border-radius: 10px;
+  padding: 4px;
+  margin-bottom: 8px;
+}
+.emp-modal .emp-segmented button {
+  padding: 11px 10px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+.emp-modal .emp-section {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin: 22px 0 14px;
+  font-size: 0.98rem;
+}
+.emp-modal .emp-section::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--fy-border-color);
+}
+.emp-modal .emp-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 18px; }
+.emp-modal .emp-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
+.emp-modal .field { margin-bottom: 16px; }
+.emp-modal .field label { font-size: 0.84rem; font-weight: 600; margin-bottom: 7px; }
+.emp-modal .field input,
+.emp-modal .field select {
+  min-height: 44px;
+  padding: 10px 13px;
+  border-color: var(--fy-border-strong);
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+.emp-modal .field input::placeholder { color: var(--fy-text-muted); }
+.emp-locked-field { position: relative; }
+.emp-locked-field input {
+  background: var(--fy-bg-subtle);
+  color: var(--fy-text-secondary);
+  padding-inline-end: 38px !important;
+}
+.emp-locked-field svg {
+  position: absolute;
+  inset-inline-end: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--fy-text-secondary);
+  pointer-events: none;
+}
+.emp-modal .fy-dropzone {
+  border-width: 1.5px;
+  border-radius: 10px;
+  background: var(--fy-bg-card);
+  min-height: 118px;
+  display: flex;
+}
+.emp-modal .fy-dropzone-empty { justify-content: center; padding: 20px 12px; }
+.emp-modal .fy-dropzone-icon {
+  width: auto;
+  height: auto;
+  background: transparent;
+  color: var(--fy-text-secondary);
+}
+.emp-modal .fy-dropzone-title { font-size: 0.88rem; font-weight: 700; color: var(--fy-text-primary); }
+.emp-modal .fy-dropzone-hint { font-size: 0.76rem; }
+.emp-modal .emp-footer {
+  direction: ltr;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 10px;
+  margin: 6px -28px 0;
+  padding: 16px 28px 20px;
+  border-top: 1px solid var(--fy-border-color);
+}
+.emp-modal .emp-footer .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 10px 22px;
+  border-radius: 9px;
+  font-weight: 700;
+}
+.emp-modal .emp-footer .hint { direction: rtl; }
+@media (max-width: 860px) {
+  .emp-modal .emp-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .emp-modal .modal-head { padding: 16px 18px 12px; }
+  .emp-modal form { padding: 16px 18px 0; }
+  .emp-modal .emp-grid-3,
+  .emp-modal .emp-grid-2 { grid-template-columns: 1fr; }
+  .emp-modal .emp-footer { margin-inline: -18px; padding-inline: 18px; }
+}
