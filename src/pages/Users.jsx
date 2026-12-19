@@ -354,7 +354,7 @@ function CreateUserModal({ cities, onClose, onDone }) {
   const { lang, tr } = useLang();
   const [form, setForm] = useState({
     full_name: '', phone: '', password: '', password_confirmation: '',
-    gender: 'male', status: 'active', role: 'customer',
+    gender: '', status: 'active', role: 'customer',
     identity_type: 'national_id', identity_number: '', identity_expiry_date: '',
   });
   const [address, setAddress] = useState({ city_id: '', district_id: '', residence_address: '' });
@@ -423,7 +423,7 @@ function CreateUserModal({ cities, onClose, onDone }) {
             <Select name="status" value={form.status} onChange={set('status')} options={optionsFrom(USER_STATUSES, lang)} />
           </Field>
           <Field label={tr('الجنس', 'Gender')} name="gender" errors={errors}>
-            <Select name="gender" value={form.gender} onChange={set('gender')} options={optionsFrom(GENDERS, lang)} />
+            <Select name="gender" value={form.gender} onChange={set('gender')} required placeholder={tr('اختر الجنس', 'Select gender')} options={optionsFrom(GENDERS, lang)} />
           </Field>
           <Field label={tr('نوع الهوية', 'ID Type')} name="identity_type" errors={errors}>
             <Select name="identity_type" value={form.identity_type} onChange={set('identity_type')} options={optionsFrom(IDENTITY_TYPES, lang)} />

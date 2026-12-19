@@ -294,7 +294,7 @@ function EmployeeFormModal({ branchName, onClose, onDone }) {
               placeholder="77xxxxxxx" inputMode="tel" autoComplete="tel" dir="ltr" style={{ textAlign: 'right' }} />
           </Field>
           <Field label="الجنس" name="gender" errors={errors}>
-            <Select name="gender" value={form.gender} onChange={set('gender')} required placeholder="ذكر / أنثى"
+            <Select name="gender" value={form.gender} onChange={set('gender')} required placeholder="اختر الجنس"
               options={Object.entries(GENDERS).map(([value, lbl]) => ({ value, label: lbl }))} />
           </Field>
           <Field label="الوظيفة" name="job_id" errors={errors}>

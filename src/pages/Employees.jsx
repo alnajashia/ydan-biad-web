@@ -195,7 +195,7 @@ function EmployeeFormModal({ employee, users, branches, jobs, onClose, onDone })
     job_id: employee?.job_id || '',
     employee_number: employee?.employee_number || '',
     full_name: '', phone: '', password: '', password_confirmation: '',
-    gender: 'male', identity_type: 'national_id', identity_number: '',
+    gender: '', identity_type: 'national_id', identity_number: '',
     identity_expiry_date: '',
   });
   const [front, setFront] = useState(null);
@@ -291,7 +291,7 @@ function EmployeeFormModal({ employee, users, branches, jobs, onClose, onDone })
               <PasswordInput name="password_confirmation" value={form.password_confirmation} onChange={set('password_confirmation')} autoComplete="new-password" required />
             </Field>
             <Field label={tr('الجنس', 'Gender')} name="gender" errors={errors}>
-              <Select name="gender" value={form.gender} onChange={set('gender')}
+              <Select name="gender" value={form.gender} onChange={set('gender')} required placeholder={tr('اختر الجنس', 'Select gender')}
                 options={Object.entries(GENDERS).map(([value, lbl]) => ({ value, label: label(GENDERS, value, lang) || lbl }))} />
             </Field>
             <Field label={tr('نوع الهوية', 'ID Type')} name="identity_type" errors={errors}>
