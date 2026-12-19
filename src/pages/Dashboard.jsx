@@ -3,6 +3,7 @@ import { useFetch } from '../hooks/useFetch';
 import { reportsApi } from '../api/endpoints';
 import { BarChart, ErrorBox, Spinner } from '../components/ui';
 import { useLang } from '../i18n/LanguageContext';
+import { downloadExcel } from '../utils/exportExcel';
 import {
   ROLES,
   SHIPMENT_STATUSES,
@@ -47,25 +48,21 @@ export default function Dashboard() {
       t('dashboard.cols.revenue'),
       t('dashboard.cols.activeEmployees'),
     ];
-    const rows = branchRows.map((b) =>
-      [
-        `"${b.branch_name}"`,
-        b.shipments_sent,
-        b.shipments_received,
-        b.delivered_shipments,
-        b.in_progress_shipments,
-        b.revenue,
-        b.active_employees,
-      ].join(','),
+    const rows = branchRows.map((b) => [
+      b.branch_name,
+      b.shipments_sent,
+      b.shipments_received,
+      b.delivered_shipments,
+      b.in_progress_shipments,
+      b.revenue,
+      b.active_employees,
+    ]);
+    downloadExcel(
+      `ydan-biad-branches-report-${lang}.xlsx`,
+      t('dashboard.exportReport'),
+      [headers, ...rows],
+      { rtl: lang === 'ar' },
     );
-    const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `ydan-biad-branches-report-${lang}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
   };
 
   return (
