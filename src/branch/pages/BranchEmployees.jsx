@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Lock, UserPlus } from 'lucide-react';
 import { useFetch, pageOf } from '../hooks/useFetch';
 import { authApi, employeesApi } from '../api/endpoints';
 import { useMyBranch } from '../hooks/useMyBranch';
@@ -175,7 +176,7 @@ function EmployeeFormModal({ branchName, onClose, onDone }) {
     phone: user.phone || '',
     password: '',
     password_confirmation: '',
-    gender: user.gender || 'male',
+    gender: user.gender || '',
     identity_type: user.identity_type || 'national_id',
     identity_number: user.identity_number || '',
     identity_expiry_date: (user.identity_expiry_date || '').slice(0, 10),
@@ -242,14 +243,13 @@ function EmployeeFormModal({ branchName, onClose, onDone }) {
   };
 
   return (
-    <Modal title={isEdit ? 'تعديل موظف' : 'موظف جديد'} onClose={onClose} wide>
-      <p className="hint" style={{ marginTop: -6 }}>
-        إضافة موظف جديد لفرع {branchName || 'فرعك'} — الحقول المعلّمة بـ * مطلوبة.
-      </p>
+    <Modal title={isEdit ? 'تعديل موظف' : 'موظف جديد'} onClose={onClose} wide
+      className="emp-modal" icon={<UserPlus size={22} className="emp-modal-icon" aria-hidden="true" />}
+      subtitle={`إضافة موظف جديد لفرع ${branchName || 'فرعك'}`}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
         <ErrorBox error={jobsFetch.error} onRetry={jobsFetch.reload} />
-        <div className="ui-segmented" role="tablist" aria-label="طريقة إضافة الموظف">
+        <div className="ui-segmented emp-segmented" role="tablist" aria-label="طريقة إضافة الموظف">
           <button type="button" role="tab" aria-selected={mode === 'existing'}
             className={mode === 'existing' ? 'active' : ''} onClick={() => setMode('existing')}>
             اختيار حساب مستخدم موجود
@@ -260,18 +260,21 @@ function EmployeeFormModal({ branchName, onClose, onDone }) {
           </button>
         </div>
         {mode === 'existing' && (
-          <div className="form-grid">
-            <Field label="حساب المستخدم *" name="user_id" errors={errors}>
+          <div className="form-grid emp-grid-3">
+            <Field label="حساب المستخدم" name="user_id" errors={errors}>
               <Select name="user_id" value={existingUserId} onChange={(e) => setExistingUserId(e.target.value)}
                 placeholder="اختر الحساب…"
                 options={availableUsers.map((u) => ({ value: u.id, label: `${u.full_name} — ${u.phone}` }))} />
             </Field>
-            <Field label="الوظيفة *" name="job_id" errors={errors}>
+            <Field label="الوظيفة" name="job_id" errors={errors}>
               <Select name="job_id" value={form.job_id} onChange={set('job_id')} placeholder="اختر الوظيفة"
                 options={jobs.map((j) => ({ value: j.id, label: j.name }))} />
             </Field>
             <Field label="الفرع" name="branch" errors={errors}>
-              <input name="branch" value={branchName || 'فرعك'} readOnly />
+              <div className="emp-locked-field">
+                <input name="branch" value={branchName || 'فرعك'} readOnly />
+                <Lock size={16} aria-hidden="true" />
+              </div>
             </Field>
             <Field label="الرقم الوظيفي (اختياري)" name="employee_number" errors={errors}>
               <input name="employee_number" value={form.employee_number} onChange={set('employee_number')} />
@@ -280,65 +283,72 @@ function EmployeeFormModal({ branchName, onClose, onDone }) {
         )}
         {mode === 'new' && (
         <>
-        <h3 className="ui-form-section">البيانات الشخصية والوظيفة</h3>
-        <div className="form-grid">
-          <Field label="الاسم الكامل *" name="full_name" errors={errors}>
+        <h3 className="ui-form-section emp-section"><span>البيانات الشخصية والوظيفة</span></h3>
+        <div className="form-grid emp-grid-3">
+          <Field label="الاسم الكامل" name="full_name" errors={errors}>
             <input name="full_name" value={form.full_name} onChange={set('full_name')} required
               placeholder="أدخل الاسم الرباعي" autoComplete="name" />
           </Field>
-          <Field label="رقم الهاتف *" name="phone" errors={errors}>
+          <Field label="رقم الهاتف" name="phone" errors={errors}>
             <input name="phone" value={form.phone} onChange={set('phone')} required
               placeholder="77xxxxxxx" inputMode="tel" autoComplete="tel" dir="ltr" style={{ textAlign: 'right' }} />
           </Field>
-          <Field label={isEdit ? 'كلمة المرور (اتركها فارغة للإبقاء عليها)' : 'كلمة المرور *'} name="password" errors={errors}>
-            <PasswordInput name="password" value={form.password} onChange={set('password')} required={!isEdit} autoComplete="new-password" />
-          </Field>
-          <Field label="تأكيد كلمة المرور *" name="password_confirmation" errors={errors}
-            hint={form.password_confirmation && form.password !== form.password_confirmation
-              ? 'تأكيد كلمة المرور غير متطابق مع كلمة المرور'
-              : undefined}>
-            <PasswordInput name="password_confirmation" value={form.password_confirmation} onChange={set('password_confirmation')} required={!isEdit} autoComplete="new-password" />
-          </Field>
           <Field label="الجنس" name="gender" errors={errors}>
-            <Select name="gender" value={form.gender} onChange={set('gender')}
+            <Select name="gender" value={form.gender} onChange={set('gender')} required placeholder="ذكر / أنثى"
               options={Object.entries(GENDERS).map(([value, lbl]) => ({ value, label: lbl }))} />
           </Field>
-          <Field label="الوظيفة *" name="job_id" errors={errors}>
+          <Field label="الوظيفة" name="job_id" errors={errors}>
             <Select name="job_id" value={form.job_id} onChange={set('job_id')} placeholder="اختر الوظيفة"
               options={jobs.map((j) => ({ value: j.id, label: j.name }))} />
-          </Field>
-          <Field label="الفرع" name="branch" errors={errors}>
-            <input name="branch" value={branchName || 'فرعك'} readOnly />
           </Field>
           <Field label="الرقم الوظيفي (اختياري)" name="employee_number" errors={errors}>
             <input name="employee_number" value={form.employee_number} onChange={set('employee_number')} placeholder="مثال: EMP-102" />
           </Field>
+          <Field label="الفرع" name="branch" errors={errors}>
+            <div className="emp-locked-field">
+              <input name="branch" value={branchName || 'فرعك'} readOnly />
+              <Lock size={16} aria-hidden="true" />
+            </div>
+          </Field>
         </div>
-        <h3 className="ui-form-section">بيانات الهوية والوثائق</h3>
-        <div className="form-grid">
+        <div className="form-grid emp-grid-2">
+          <Field label={isEdit ? 'كلمة المرور (اتركها فارغة للإبقاء عليها)' : 'كلمة المرور'} name="password" errors={errors}>
+            <PasswordInput name="password" value={form.password} onChange={set('password')} required={!isEdit} autoComplete="new-password" placeholder="••••••••" />
+          </Field>
+          <Field label="تأكيد كلمة المرور" name="password_confirmation" errors={errors}
+            hint={form.password_confirmation && form.password !== form.password_confirmation
+              ? 'تأكيد كلمة المرور غير متطابق مع كلمة المرور'
+              : undefined}>
+            <PasswordInput name="password_confirmation" value={form.password_confirmation} onChange={set('password_confirmation')} required={!isEdit} autoComplete="new-password" placeholder="••••••••" />
+          </Field>
+        </div>
+        <h3 className="ui-form-section emp-section"><span>بيانات الهوية والوثائق</span></h3>
+        <div className="form-grid emp-grid-3">
+          <Field label="تاريخ انتهاء الهوية" name="identity_expiry_date" errors={errors}>
+            <DatePicker name="identity_expiry_date" value={form.identity_expiry_date} onChange={set('identity_expiry_date')} required placeholder="YYYY-MM-DD" />
+          </Field>
+          <Field label="رقم الهوية" name="identity_number" errors={errors}>
+            <input name="identity_number" value={form.identity_number} onChange={set('identity_number')} required placeholder="أدخل رقم الهوية" inputMode="numeric" />
+          </Field>
           <Field label="نوع الهوية" name="identity_type" errors={errors}>
             <Select name="identity_type" value={form.identity_type} onChange={set('identity_type')}
               options={Object.entries(IDENTITY_TYPES).map(([value, lbl]) => ({ value, label: lbl }))} />
           </Field>
-          <Field label="رقم الهوية *" name="identity_number" errors={errors}>
-            <input name="identity_number" value={form.identity_number} onChange={set('identity_number')} required placeholder="أدخل رقم الهوية" inputMode="numeric" />
-          </Field>
-          <Field label="تاريخ انتهاء الهوية *" name="identity_expiry_date" errors={errors} hint="اختر التاريخ من التقويم">
-            <DatePicker name="identity_expiry_date" value={form.identity_expiry_date} onChange={set('identity_expiry_date')} required />
+        </div>
+        <div className="form-grid emp-grid-2 emp-upload-grid">
+          <Field label="صورة الهوية (الوجه الخلفي)" name="identity_back_image" errors={errors}>
+            <ImageUpload name="identity_back_image" file={back} onChange={setBack} existingUrl={user.identity_back_image_url || user.identity_back_image} />
           </Field>
           <Field label="صورة الهوية (الوجه الأمامي)" name="identity_front_image" errors={errors}>
             <ImageUpload name="identity_front_image" file={front} onChange={setFront} existingUrl={user.identity_front_image_url || user.identity_front_image} />
           </Field>
-          <Field label="صورة الهوية (الوجه الخلفي)" name="identity_back_image" errors={errors}>
-            <ImageUpload name="identity_back_image" file={back} onChange={setBack} existingUrl={user.identity_back_image_url || user.identity_back_image} />
-          </Field>
         </div>
         </>
         )}
-        <div className="btn-row ui-form-actions">
+        <div className="btn-row ui-form-actions emp-footer">
           <button className="btn primary"
             disabled={busy || jobsFetch.loading || (mode === 'existing' && (!existingUserId || !form.job_id))}>
-            {busy ? 'جارٍ الحفظ…' : (isEdit ? 'حفظ التعديلات' : 'إنشاء الموظف')}
+            {busy ? 'جارٍ الحفظ…' : (isEdit ? 'حفظ التعديلات' : <>إنشاء الموظف <UserPlus size={17} aria-hidden="true" /></>)}
           </button>
           <button type="button" className="btn" onClick={onClose} disabled={busy}>إلغاء</button>
           {jobsFetch.loading && <span className="hint">جارٍ تحميل قائمة الوظائف…</span>}
