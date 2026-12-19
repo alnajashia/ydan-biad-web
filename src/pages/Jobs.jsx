@@ -42,7 +42,7 @@ export default function Jobs() {
 
       {notice && <div className="alert ok">{notice}</div>}
       <ErrorBox error={actionError} />
-      <div className="toolbar">
+      <div className="toolbar ui-list-toolbar">
         <button className="btn primary" onClick={() => { setEditing(null); setShowForm(true); }}>
           {tr('+ وظيفة جديدة', '+ New Job')}
         </button>

@@ -99,7 +99,7 @@ export default function Dashboard() {
             <div className="fy-card h-100 d-flex flex-column justify-content-between">
               <div className="d-flex align-items-center justify-content-between mb-3">
                 <div>
-                  <h2 className="fy-card-title">{t('dashboard.revenueBranchesTitle')}</h2>
+                  <h2 className="fy-card-title ui-card-heading">{t('dashboard.revenueBranchesTitle')}</h2>
                   <p className="fy-card-subtitle mt-1">{t('dashboard.revenueBranchesSub')}</p>
                 </div>
                 <span className="fy-pill-badge">{t('dashboard.liveBadge')}</span>
@@ -170,7 +170,7 @@ export default function Dashboard() {
             <div className="fy-card h-100 d-flex flex-column justify-content-between">
               <div className="d-flex align-items-center justify-content-between mb-2">
                 <div>
-                  <h2 className="fy-card-title">{t('dashboard.deliveryRateTitle')}</h2>
+                  <h2 className="fy-card-title ui-card-heading">{t('dashboard.deliveryRateTitle')}</h2>
                   <p className="fy-card-subtitle mt-1">
                     {t('dashboard.totalShipments')}: {fmtNum(totalShipments)}
                   </p>
@@ -264,7 +264,7 @@ export default function Dashboard() {
             <div className="fy-card h-100 d-flex flex-column justify-content-between">
               <div className="d-flex align-items-center justify-content-between mb-3">
                 <div>
-                  <h2 className="fy-card-title">{t('dashboard.usersActivationTitle')}</h2>
+                  <h2 className="fy-card-title ui-card-heading">{t('dashboard.usersActivationTitle')}</h2>
                   <p className="fy-card-subtitle mt-1">
                     {t('common.total')}: {fmtNum(totalUsers)} —{' '}
                     {t('dashboard.pendingActivation')}:{' '}
@@ -334,7 +334,7 @@ export default function Dashboard() {
           <div className="fy-card h-100">
             <div className="d-flex align-items-center justify-content-between mb-3">
               <div>
-                <h2 className="fy-card-title">{t('dashboard.dailyRevenueTitle')}</h2>
+                <h2 className="fy-card-title ui-card-heading">{t('dashboard.dailyRevenueTitle')}</h2>
                 <p className="fy-card-subtitle mt-1">{t('dashboard.dailyRevenueSub')}</p>
               </div>
               <span className="fy-pill-badge">{t('dashboard.dailyBadge')}</span>
@@ -359,7 +359,7 @@ export default function Dashboard() {
             <div>
               <div className="d-flex align-items-center justify-content-between mb-3">
                 <div>
-                  <h2 className="fy-card-title">{t('dashboard.shipmentsByStatusTitle')}</h2>
+                  <h2 className="fy-card-title ui-card-heading">{t('dashboard.shipmentsByStatusTitle')}</h2>
                   <p className="fy-card-subtitle mt-1">{t('dashboard.shipmentsByStatusSub')}</p>
                 </div>
                 <span className="fy-pill-badge fy-tabular">
@@ -404,7 +404,7 @@ export default function Dashboard() {
       <div className="fy-card">
         <div className="d-flex align-items-center justify-content-between mb-3">
           <div>
-            <h2 className="fy-card-title">{t('dashboard.branchPerformanceTitle')}</h2>
+            <h2 className="fy-card-title ui-card-heading">{t('dashboard.branchPerformanceTitle')}</h2>
             <p className="fy-card-subtitle mt-1">{t('dashboard.branchPerformanceSub')}</p>
           </div>
           <span className="fy-pill-badge fy-tabular">

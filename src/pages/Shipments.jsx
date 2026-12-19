@@ -30,7 +30,7 @@ export default function Shipments() {
       </div>
 
       <div className="card" style={{ marginBottom: 16 }}>
-        <div className="toolbar" style={{ marginBottom: 0 }}>
+        <div className="toolbar ui-list-toolbar" style={{ marginBottom: 0 }}>
           <Field label={tr('من تاريخ', 'From Date')}>
             <DatePicker name="from" value={filters.from} onChange={set('from')} />
           </Field>

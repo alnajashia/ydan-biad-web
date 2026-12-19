@@ -14,7 +14,7 @@ export default function Fleet() {
       <div className="page-sub">
         {tr('المركبات المسجلة على السائقين وقائمة السائقين ومركبات كل منهم', 'Registered vehicles assigned to drivers and the drivers directory')}
       </div>
-      <div className="tabs">
+      <div className="tabs ui-segmented-tabs">
         <button className={tab === 'vehicles' ? 'active' : ''} onClick={() => setTab('vehicles')}>
           {tr('المركبات', 'Vehicles')}
         </button>
@@ -56,7 +56,7 @@ function VehiclesTab() {
     <div>
       {notice && <div className="alert ok">{notice}</div>}
       <ErrorBox error={actionError} />
-      <div className="toolbar">
+      <div className="toolbar ui-list-toolbar">
         <button className="btn primary" onClick={() => setForm({})}>
           {tr('+ مركبة جديدة', '+ New Vehicle')}
         </button>

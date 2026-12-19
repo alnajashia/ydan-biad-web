@@ -27,7 +27,7 @@ export default function Locations() {
       <div className="page-sub">
         {tr('إدارة الفروع والمدن والمديريات وأسعار الشحن بين المدن', 'Manage branches, cities, districts, and inter-city shipping prices')}
       </div>
-      <div className="tabs">
+      <div className="tabs ui-segmented-tabs">
         {tabs.map((t) => (
           <button key={t.key} className={tab === t.key ? 'active' : ''} onClick={() => setTab(t.key)}>
             {t.text}
@@ -55,7 +55,7 @@ function CrudShell({ addLabel, list, columns, renderRow, onAdd, notice, actionEr
     <div>
       {notice && <div className="alert ok">{notice}</div>}
       <ErrorBox error={actionError} />
-      <div className="toolbar">
+      <div className="toolbar ui-list-toolbar">
         <button className="btn primary" onClick={onAdd}>{addLabel}</button>
         {filters}
       </div>
@@ -612,7 +612,7 @@ function DistrictsTab() {
 
   return (
     <>
-      <div className="toolbar" style={{ marginBottom: 12 }}>
+      <div className="toolbar ui-list-toolbar" style={{ marginBottom: 12 }}>
         <Field label={tr('المدينة', 'City')}>
           <Select
             name="city_id"

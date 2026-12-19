@@ -2055,3 +2055,96 @@ a:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .btn, .sidebar { transition: none; }
 }
+
+/* ==========================================================================
+   Admin console harmonisation (2026-12-19)
+   Same design reference as the improved branch-manager interfaces:
+   flat brand colours, Almarai, ui-* cards/stats/toolbars/forms/tables.
+   Presentation only — no admin function, field or permission changes.
+   ========================================================================== */
+.admin-console .content { padding: 16px 24px 36px; }
+.admin-console .page-title { font-size: 1.42rem; letter-spacing: 0; }
+.admin-console .page-sub { margin-bottom: 18px; line-height: 1.7; }
+.admin-console .card,
+.admin-console .fy-card { padding: 20px; margin-bottom: 16px; }
+.admin-console .card:last-child,
+.admin-console .fy-card:last-child { margin-bottom: 0; }
+.admin-console .ui-card-heading { font-size: 1rem; font-weight: 800; }
+.admin-console .toolbar.ui-list-toolbar {
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.admin-console .toolbar .field { flex: 1 1 180px; }
+.admin-console .toolbar .field:first-child { flex: 2 1 260px; }
+.admin-console .toolbar input,
+.admin-console .toolbar select {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--fy-border-strong);
+  border-radius: 10px;
+  background-color: var(--fy-bg-card);
+  color: var(--fy-text-primary);
+}
+.admin-console .toolbar input:focus,
+.admin-console .toolbar select:focus {
+  outline: none;
+  border-color: var(--fy-brand-primary);
+  box-shadow: 0 0 0 3px rgba(253, 92, 1, 0.14);
+}
+.admin-console .ui-segmented-tabs {
+  display: inline-flex;
+  max-width: 100%;
+  gap: 4px;
+  background-color: var(--fy-bg-hover);
+  border: 1px solid var(--fy-border-color);
+  border-radius: 12px;
+  padding: 4px;
+  margin-bottom: 16px;
+}
+.admin-console .ui-segmented-tabs button {
+  border: none;
+  background: transparent;
+  color: var(--fy-text-secondary);
+  border-radius: 9px;
+  padding: 9px 14px;
+}
+.admin-console .ui-segmented-tabs button.active {
+  background-color: var(--fy-brand-primary);
+  color: #ffffff;
+}
+.admin-console .kpi.ui-stat { margin-bottom: 0; }
+.admin-console table.tbl th {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--fy-text-secondary);
+  background-color: var(--fy-bg-subtle);
+  white-space: nowrap;
+}
+.admin-console table.tbl tbody tr:hover { background-color: var(--fy-bg-hover); }
+.admin-console .form-grid { gap: 0 16px; }
+.admin-console .field label { font-size: 0.8rem; }
+.admin-console .btn-row { gap: 8px; }
+.admin-console .btn:disabled {
+  background-color: var(--fy-bg-hover);
+  border-color: var(--fy-border-strong);
+  color: var(--fy-text-secondary);
+  opacity: 1;
+  cursor: not-allowed;
+}
+.admin-console .empty {
+  border: 1px dashed var(--fy-border-strong);
+  border-radius: 12px;
+  background-color: var(--fy-bg-subtle);
+  margin: 8px 0;
+}
+.admin-console .modal .card,
+.admin-console .modal .fy-card { margin-bottom: 0; }
+@media (max-width: 700px) {
+  .admin-console .content { padding: 12px 14px 28px; }
+  .admin-console .card,
+  .admin-console .fy-card { padding: 16px; }
+  .admin-console .ui-segmented-tabs { display: flex; }
+  .admin-console .ui-segmented-tabs button { flex: 1 1 auto; }
+  .admin-console .toolbar .btn { flex: 1 1 auto; }
+}

@@ -18,7 +18,7 @@ export default function Schedules() {
           'Global or branch-specific holidays and weekly operating hours per branch — used to compute available pickup dates',
         )}
       </div>
-      <div className="tabs">
+      <div className="tabs ui-segmented-tabs">
         <button className={tab === 'holidays' ? 'active' : ''} onClick={() => setTab('holidays')}>
           {tr('العطل', 'Holidays')}
         </button>
@@ -72,7 +72,7 @@ function HolidaysTab() {
     <div>
       {notice && <div className="alert ok">{notice}</div>}
       <ErrorBox error={actionError} />
-      <div className="toolbar">
+      <div className="toolbar ui-list-toolbar">
         <Field label={tr('الفرع', 'Branch')}>
           <Select
             name="branch"
@@ -212,7 +212,7 @@ function WorkingDaysTab() {
 
   return (
     <div>
-      <div className="toolbar">
+      <div className="toolbar ui-list-toolbar">
         <Field label={tr('الفرع', 'Branch')} hint={tr('اختر فرعاً لعرض وتعديل أسبوع دوامه', 'Select a branch to view and edit its weekly schedule')}>
           <Select
             name="branch"
