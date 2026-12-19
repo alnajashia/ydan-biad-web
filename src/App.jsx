@@ -1,23 +1,34 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { AuthProvider, useAuth, homeRouteForRole, sectionForRole } from './auth/AuthContext';
 import { useLang } from './i18n/LanguageContext';
 import { LanguageProvider as BranchLanguageProvider } from './branch/i18n/LanguageContext';
 import Layout from './components/Layout';
-import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
-import Users from './pages/Users';
-import Employees from './pages/Employees';
-import Jobs from './pages/Jobs';
-import Locations from './pages/Locations';
-import Fleet from './pages/Fleet';
-import { TripsList, TripDetail } from './pages/Trips';
-import Shipments from './pages/Shipments';
-import Reports from './pages/Reports';
-import ParcelTypes from './pages/ParcelTypes';
-import Schedules from './pages/Schedules';
-import Notifications from './pages/Notifications';
-import BranchApp from './branch/App';
-import WarehouseApp from './warehouse/App';
+
+const Login = lazy(() => import('./pages/Login'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Users = lazy(() => import('./pages/Users'));
+const Employees = lazy(() => import('./pages/Employees'));
+const Jobs = lazy(() => import('./pages/Jobs'));
+const Locations = lazy(() => import('./pages/Locations'));
+const Fleet = lazy(() => import('./pages/Fleet'));
+const TripsList = lazy(() => import('./pages/Trips').then((m) => ({ default: m.TripsList })));
+const TripDetail = lazy(() => import('./pages/Trips').then((m) => ({ default: m.TripDetail })));
+const Shipments = lazy(() => import('./pages/Shipments'));
+const Reports = lazy(() => import('./pages/Reports'));
+const ParcelTypes = lazy(() => import('./pages/ParcelTypes'));
+const Schedules = lazy(() => import('./pages/Schedules'));
+const Notifications = lazy(() => import('./pages/Notifications'));
+const BranchApp = lazy(() => import('./branch/App'));
+const WarehouseApp = lazy(() => import('./warehouse/App'));
+
+function PageFallback() {
+  return (
+    <div className="d-flex align-items-center justify-content-center py-5 text-muted">
+      <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true" />
+      <span>جاري التحميل...</span>
+    </div>
+  );
+}
 
 function useHashRoute() {
   const [route, setRoute] = useState(() => window.location.hash.slice(1) || '/');
@@ -72,14 +83,13 @@ function AdminShell({ fullRoute }) {
     );
   }
 
-  return <Layout route={fullRoute}>{page}</Layout>;
+  return (
+    <Layout route={fullRoute}>
+      <Suspense fallback={<PageFallback />}>{page}</Suspense>
+    </Layout>
+  );
 }
 
-// One app, one login page: after sign-in the account's role decides the
-// section — admin -> /admin/*, branch_manager/employee -> /branch/*,
-// warehouse_keeper -> /warehouse/*. Routes outside the account's own
-// section are never rendered; the backend enforces the same rules (and
-// the per-employee/job permissions) server-side on every request.
 function Shell() {
   const { user } = useAuth();
   const route = useHashRoute();
@@ -94,18 +104,30 @@ function Shell() {
     if (!inSection) window.location.hash = homeRouteForRole(user.role);
   }, [user, route, section]);
 
-  if (!user) return <Login />;
+  if (!user) {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <Login />
+      </Suspense>
+    );
+  }
   if (!section || !(route === section || route.startsWith(`${section}/`))) return null;
 
   if (section === '/admin') return <AdminShell fullRoute={route} />;
   if (section === '/branch') {
     return (
       <BranchLanguageProvider>
-        <BranchApp />
+        <Suspense fallback={<PageFallback />}>
+          <BranchApp />
+        </Suspense>
       </BranchLanguageProvider>
     );
   }
-  return <WarehouseApp />;
+  return (
+    <Suspense fallback={<PageFallback />}>
+      <WarehouseApp />
+    </Suspense>
+  );
 }
 
 export default function App() {

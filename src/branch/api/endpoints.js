@@ -31,7 +31,7 @@ export const authApi = {
 export const employeesApi = {
   list: (page = 1, perPage = 100) => api(`/employees${qs({ page, per_page: perPage })}`),
   get: (id) => api(`/employees/${id}`),
-  create: (form) => api('/branch-manager/employees', { method: 'POST', form }),
+  create: (payload) => api('/branch-manager/employees', payload instanceof FormData ? { method: 'POST', form: payload } : { method: 'POST', body: payload }),
   availableUsers: () => api('/branch-manager/available-users'),
   createExisting: (body) => api('/branch-manager/employees/existing', { method: 'POST', body }),
   update: (id, form) => api(`/branch-manager/employees/${id}`, { method: 'POST', form }),

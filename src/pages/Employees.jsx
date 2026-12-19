@@ -1,3 +1,5 @@
+import { api } from '../api/client';
+import { uploadIdentityPairDirect } from '../utils/directUpload';
 import { useMemo, useState } from 'react';
 import { useFetch, pageOf } from '../hooks/useFetch';
 import { employeesApi, fetchAllDistricts, jobsApi, locationsApi, usersApi } from '../api/endpoints';
@@ -231,14 +233,22 @@ function EmployeeFormModal({ employee, users, branches, jobs, onClose, onDone })
           setBusy(false);
           return;
         }
-        const fd = new FormData();
-        ['full_name', 'phone', 'password', 'gender', 'identity_type', 'identity_number',
-          'identity_expiry_date', 'branch_id', 'job_id', 'employee_number'].forEach((k) => {
-          if (form[k] !== '' && form[k] != null) fd.append(k, form[k]);
-        });
-        if (front) fd.append('identity_front_image', front);
-        if (back) fd.append('identity_back_image', back);
-        await employeesApi.createWithAccount(fd);
+        const uploaded = await uploadIdentityPairDirect({ front, back }, api);
+        const fields = ['full_name', 'phone', 'password', 'gender', 'identity_type', 'identity_number',
+          'identity_expiry_date', 'branch_id', 'job_id', 'employee_number'];
+        if (uploaded.direct) {
+          const body = {};
+          fields.forEach((k) => { if (form[k] !== '' && form[k] != null) body[k] = form[k]; });
+          if (uploaded.frontPath) body.identity_front_image = uploaded.frontPath;
+          if (uploaded.backPath) body.identity_back_image = uploaded.backPath;
+          await employeesApi.createWithAccount(body);
+        } else {
+          const fd = new FormData();
+          fields.forEach((k) => { if (form[k] !== '' && form[k] != null) fd.append(k, form[k]); });
+          if (front) fd.append('identity_front_image', front);
+          if (back) fd.append('identity_back_image', back);
+          await employeesApi.createWithAccount(fd);
+        }
       }
       onDone();
     } catch (err) {

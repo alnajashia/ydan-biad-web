@@ -16,7 +16,7 @@ export const authApi = {
 export const usersApi = {
   list: (page = 1, perPage = 50) => api(`/users${qs({ page, per_page: perPage })}`),
   get: (id) => api(`/users/${id}`),
-  create: (formData) => api('/users', { method: 'POST', form: formData }),
+  create: (payload) => api('/users', payload instanceof FormData ? { method: 'POST', form: payload } : { method: 'POST', body: payload }),
   update: (id, body) => api(`/users/${id}`, { method: 'PATCH', body }),
   // Multipart update (identity image replacement): PHP does not parse
   // multipart bodies on PATCH, so this posts with _method spoofing.
@@ -32,7 +32,7 @@ export const usersApi = {
 export const employeesApi = {
   list: (page = 1, perPage = 100) => api(`/employees${qs({ page, per_page: perPage })}`),
   create: (body) => api('/employees', { method: 'POST', body }),
-  createWithAccount: (form) => api('/admin/employees/with-account', { method: 'POST', form }),
+  createWithAccount: (payload) => api('/admin/employees/with-account', payload instanceof FormData ? { method: 'POST', form: payload } : { method: 'POST', body: payload }),
   update: (id, body) => api(`/employees/${id}`, { method: 'PATCH', body }),
   remove: (id) => api(`/employees/${id}`, { method: 'DELETE' }),
 };

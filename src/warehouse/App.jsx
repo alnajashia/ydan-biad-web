@@ -1,10 +1,25 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import Layout from './components/Layout';
-import { TransferDetail, TransfersList } from './pages/Transfers';
-import { HandoverDetail, HandoverList, HandoverVerify } from './pages/Handover';
-import { ReceiveDetail, ReceiveList, ReceiveVerify } from './pages/Receive';
-import Notifications from './pages/Notifications';
-import ChangePassword from './pages/ChangePassword';
+
+const TransfersList = lazy(() => import('./pages/Transfers').then((m) => ({ default: m.TransfersList })));
+const TransferDetail = lazy(() => import('./pages/Transfers').then((m) => ({ default: m.TransferDetail })));
+const HandoverList = lazy(() => import('./pages/Handover').then((m) => ({ default: m.HandoverList })));
+const HandoverDetail = lazy(() => import('./pages/Handover').then((m) => ({ default: m.HandoverDetail })));
+const HandoverVerify = lazy(() => import('./pages/Handover').then((m) => ({ default: m.HandoverVerify })));
+const ReceiveList = lazy(() => import('./pages/Receive').then((m) => ({ default: m.ReceiveList })));
+const ReceiveDetail = lazy(() => import('./pages/Receive').then((m) => ({ default: m.ReceiveDetail })));
+const ReceiveVerify = lazy(() => import('./pages/Receive').then((m) => ({ default: m.ReceiveVerify })));
+const Notifications = lazy(() => import('./pages/Notifications'));
+const ChangePassword = lazy(() => import('./pages/ChangePassword'));
+
+function PageFallback() {
+  return (
+    <div className="d-flex align-items-center justify-content-center py-5 text-muted">
+      <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true" />
+      <span>جاري التحميل...</span>
+    </div>
+  );
+}
 
 function useHashRoute() {
   const [route, setRoute] = useState(() => window.location.hash.slice(1) || '/');
@@ -48,6 +63,9 @@ export default function WarehouseApp() {
     );
   }
 
-  return <Layout route={fullRoute}>{page}</Layout>;
+  return (
+    <Layout route={fullRoute}>
+      <Suspense fallback={<PageFallback />}>{page}</Suspense>
+    </Layout>
+  );
 }
-

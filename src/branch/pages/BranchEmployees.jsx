@@ -1,3 +1,5 @@
+import { api } from '../api/client';
+import { uploadIdentityPairDirect } from '../../utils/directUpload';
 import { useMemo, useState } from 'react';
 import { Lock, UserPlus } from 'lucide-react';
 import { useFetch, pageOf } from '../hooks/useFetch';
@@ -224,15 +226,27 @@ function EmployeeFormModal({ branchName, onClose, onDone }) {
     setBusy(true);
     setError(null);
     setErrors(null);
-    const fd = new FormData();
-    Object.entries(form).forEach(([k, v]) => {
-      if (k === 'password_confirmation') return;
-      if (v !== '' && v !== null && v !== undefined) fd.append(k, v);
-    });
-    if (front) fd.append('identity_front_image', front);
-    if (back) fd.append('identity_back_image', back);
     try {
-      await employeesApi.create(fd);
+      const uploaded = await uploadIdentityPairDirect({ front, back }, api);
+      let payload;
+      if (uploaded.direct) {
+        payload = {};
+        Object.entries(form).forEach(([k, v]) => {
+          if (k === 'password_confirmation') return;
+          if (v !== '' && v !== null && v !== undefined) payload[k] = v;
+        });
+        if (uploaded.frontPath) payload.identity_front_image = uploaded.frontPath;
+        if (uploaded.backPath) payload.identity_back_image = uploaded.backPath;
+      } else {
+        payload = new FormData();
+        Object.entries(form).forEach(([k, v]) => {
+          if (k === 'password_confirmation') return;
+          if (v !== '' && v !== null && v !== undefined) payload.append(k, v);
+        });
+        if (front) payload.append('identity_front_image', front);
+        if (back) payload.append('identity_back_image', back);
+      }
+      await employeesApi.create(payload);
       onDone();
     } catch (err) {
       setErrors(err.errors || null);
