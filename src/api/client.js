@@ -1,5 +1,5 @@
 // Small fetch wrapper around the ydan-biad Laravel API.
-// - Base URL from VITE_API_BASE_URL (default https://ydanbiad.onrender.com/api)
+// - Base URL from VITE_API_BASE_URL (default https://ydanbiad-gdlziw.cranl.net/api)
 // - Tokens in localStorage; on 401 it tries POST /auth/refresh once and retries.
 // - Error messages are localized at this boundary (see utils/apiErrors):
 //   Arabic UI never receives raw English errors; backend Arabic is kept
@@ -10,7 +10,12 @@ import {
   markAccountSuspendedNotice,
 } from '../utils/apiErrors';
 
-const BASE = (import.meta.env.VITE_API_BASE_URL || 'https://ydanbiad.onrender.com/api').replace(/\/$/, '');
+import {
+  clearApiCache, getCachedResponse, getInFlightGet,
+  setCachedResponse, setInFlightGet, ttlForGetPath,
+} from '../utils/httpCache';
+
+const BASE = (import.meta.env.VITE_API_BASE_URL || 'https://ydanbiad-gdlziw.cranl.net/api').replace(/\/$/, '');
 
 const LS_ACCESS = 'yb_access_token';
 const LS_REFRESH = 'yb_refresh_token';
@@ -49,6 +54,7 @@ export const tokenStore = {
     localStorage.removeItem(LS_ACCESS);
     localStorage.removeItem(LS_REFRESH);
     localStorage.removeItem(LS_USER);
+    clearApiCache();
   },
 };
 
@@ -227,6 +233,25 @@ function newUuid() {
 const submissionKeys = new Map();
 
 export function api(path, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+
+  // Fast path for GET requests: in-memory TTL cache + in-flight deduplication
+  if (method === 'GET' && !options.noCache) {
+    const authScope = options.auth === false ? 'pub' : (tokenStore.access ? tokenStore.access.slice(-12) : 'anon');
+    const getKey = `${authScope}:${path}`;
+    const cached = getCachedResponse(getKey);
+    if (cached !== undefined) return Promise.resolve(cached);
+    const pending = getInFlightGet(getKey);
+    if (pending) return pending;
+
+    const getPromise = apiOnce(path, options).then((data) => {
+      setCachedResponse(getKey, data, ttlForGetPath(path));
+      return data;
+    });
+    setInFlightGet(getKey, getPromise);
+    return getPromise;
+  }
+
   const key = mutationKey(path, options);
   if (key && inFlightMutations.has(key)) return inFlightMutations.get(key);
   let effective = options;
@@ -241,6 +266,9 @@ export function api(path, options = {}) {
     effective = { ...options, idempotencyKey: submissionKey };
   }
   const promise = apiOnce(path, effective);
+  if (method !== 'GET' && method !== 'HEAD' && !path.startsWith('/uploads/presign')) {
+    promise.then(() => { clearApiCache(); }, () => {});
+  }
   if (submissionId) {
     // Success ends the submission: the next identical form is a new
     // creation and must mint a fresh key. Errors keep the key so the
@@ -296,4 +324,4 @@ export function imageUrl(path) {
   return `${origin}/storage/${path.replace(/^\//, '')}`;
 }
 
-export { BASE as API_BASE };
+export { BASE as API_BASE, clearApiCache };

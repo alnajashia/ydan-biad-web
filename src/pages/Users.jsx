@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useFetch, pageOf } from '../hooks/useFetch';
 import { customersApi, fetchAllDistricts, locationsApi, usersApi } from '../api/endpoints';
-import { imageUrl } from '../api/client';
+import { api, imageUrl } from '../api/client';
+import { uploadIdentityPairDirect } from '../utils/directUpload';
 import { Empty, ErrorBox, Field, Modal, Pagination, Select, Spinner, optionsFrom, optionsFromList } from '../components/ui';
 import { DatePicker, IdentityUpload, PasswordInput } from '../components/fields';
 import { useLang } from '../i18n/LanguageContext';
@@ -382,12 +383,21 @@ function CreateUserModal({ cities, onClose, onDone }) {
     setBusy(true);
     setError(null);
     setErrors(null);
-    const fd = new FormData();
-    Object.entries(form).forEach(([k, v]) => { if (k !== 'password_confirmation' && v !== '') fd.append(k, v); });
-    if (front) fd.append('identity_front_image', front);
-    if (back) fd.append('identity_back_image', back);
     try {
-      const res = await usersApi.create(fd);
+      const uploaded = await uploadIdentityPairDirect({ front, back }, api);
+      let payload;
+      if (uploaded.direct) {
+        payload = {};
+        Object.entries(form).forEach(([k, v]) => { if (k !== 'password_confirmation' && v !== '') payload[k] = v; });
+        if (uploaded.frontPath) payload.identity_front_image = uploaded.frontPath;
+        if (uploaded.backPath) payload.identity_back_image = uploaded.backPath;
+      } else {
+        payload = new FormData();
+        Object.entries(form).forEach(([k, v]) => { if (k !== 'password_confirmation' && v !== '') payload.append(k, v); });
+        if (front) payload.append('identity_front_image', front);
+        if (back) payload.append('identity_back_image', back);
+      }
+      const res = await usersApi.create(payload);
       const created = res.user || res.data?.user || res;
       if (form.role === 'customer') {
         try {
@@ -481,12 +491,21 @@ export function EditUserModal({ user, cities, onClose, onDone }) {
     try {
       let saved;
       if (front || back) {
-        const fd = new FormData();
-        Object.entries(form).forEach(([k, v]) => { if (k !== 'password' && v !== '') fd.append(k, v); });
-        if (form.password) fd.append('password', form.password);
-        if (front) fd.append('identity_front_image', front);
-        if (back) fd.append('identity_back_image', back);
-        saved = await usersApi.updateForm(user.id, fd);
+        const uploaded = await uploadIdentityPairDirect({ front, back }, api);
+        if (uploaded.direct) {
+          const body = { ...form };
+          if (!body.password) delete body.password;
+          if (uploaded.frontPath) body.identity_front_image = uploaded.frontPath;
+          if (uploaded.backPath) body.identity_back_image = uploaded.backPath;
+          saved = await usersApi.update(user.id, body);
+        } else {
+          const fd = new FormData();
+          Object.entries(form).forEach(([k, v]) => { if (k !== 'password' && v !== '') fd.append(k, v); });
+          if (form.password) fd.append('password', form.password);
+          if (front) fd.append('identity_front_image', front);
+          if (back) fd.append('identity_back_image', back);
+          saved = await usersApi.updateForm(user.id, fd);
+        }
       } else {
         const body = { ...form };
         if (!body.password) delete body.password;
