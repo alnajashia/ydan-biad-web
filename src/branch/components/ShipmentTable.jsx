@@ -1,4 +1,4 @@
-import { SHIPMENT_STATUSES, branchDisplayName, fmtMoney, fmtNum, label, statusBadgeClass } from '../utils/labels';
+import { SHIPMENT_STATUSES, branchDisplayName, fmtMoney, fmtNum, label, shipmentPricePending, shipmentReceivedAtSource, shipmentWeightPending, statusBadgeClass } from '../utils/labels';
 
 // Shared shipments table used by Reports, admin Shipments and the employee console.
 export default function ShipmentTable({ items, onRowClick, showCustomer = false }) {
@@ -25,11 +25,11 @@ export default function ShipmentTable({ items, onRowClick, showCustomer = false 
               <td dir="ltr" style={{ textAlign: 'right' }}>{s.tracking_number}</td>
               <td><span className={`badge ${statusBadgeClass(s.status)}`}>{label(SHIPMENT_STATUSES, s.status)}</span></td>
               <td>{s.recipient_name}<div style={{ color: 'var(--muted)', fontSize: 12 }} dir="ltr">{s.recipient_phone}</div></td>
-              <td>{s.sender_branch ? branchDisplayName(s.sender_branch) : '—'}</td>
+              <td>{shipmentReceivedAtSource(s) && s.sender_branch ? branchDisplayName(s.sender_branch) : 'لم تصل إلى فرع الإرسال بعد'}</td>
               <td>{s.receiver_branch ? branchDisplayName(s.receiver_branch) : '—'}</td>
               <td>{fmtNum(s.parcels_count)}</td>
-              <td>{fmtNum(s.total_weight)}</td>
-              <td>{fmtMoney(s.total_price)}</td>
+              <td>{shipmentWeightPending(s) ? 'لم يوزن بعد' : fmtNum(s.total_weight)}</td>
+              <td>{shipmentPricePending(s) ? 'لم يحسب بعد' : fmtMoney(s.total_price)}</td>
               {showCustomer && <td>{s.customer?.name || '—'}</td>}
             </tr>
           ))}

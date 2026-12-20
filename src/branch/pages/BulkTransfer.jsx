@@ -3,7 +3,7 @@ import { useFetch, pageOf } from '../hooks/useFetch';
 import { employeeApi } from '../api/endpoints';
 import { useMyBranch } from '../hooks/useMyBranch';
 import { Empty, ErrorBox, Pagination, Spinner } from '../components/ui';
-import { WAREHOUSE_STATES, label } from '../utils/labels';
+import { WAREHOUSE_STATES, label, shipmentWeightPending } from '../utils/labels';
 
 // Bulk transfer to the warehouse (ACTOR-SEQUENCE-SPEC §2 D5–D8, Phase 8
 // item 10): select held shipments → bulk transfer → PENDING transfers.
@@ -121,7 +121,7 @@ export default function BulkTransfer() {
                       <td dir="ltr" style={{ textAlign: 'right' }}>{s.tracking_number}</td>
                       <td>{s.recipient_name}</td>
                       <td>{s.parcels_count ?? '—'}</td>
-                      <td>{s.total_weight ?? '—'}</td>
+                      <td>{shipmentWeightPending(s) ? 'لم يوزن بعد' : s.total_weight}</td>
                       <td>
                         <span className={`badge ${s.warehouse_state === 'transferred' ? 'green' : 'amber'}`}>
                           {label(WAREHOUSE_STATES, s.warehouse_state)}

@@ -225,6 +225,25 @@ export function fmtMoney(n, lang) {
   return `${fmtNum(n)} ${unit}`;
 }
 
+// A shipment has a sender (origin) branch, an actual weight and a
+// calculated price only after it is received at the origin branch
+// (at_source_branch onward). Before that — awaiting the pickup courier
+// or on its way to the branch — any branch name / weight / price in the
+// payload is the customer's estimate or the assigned branch, and must
+// not be shown as fact: show the plain pending text instead.
+const POST_RECEIPT_STATUSES = ['at_source_branch', 'in_transit', 'at_destination_branch', 'out_for_delivery', 'delivered'];
+export function shipmentReceivedAtSource(s) {
+  const status = (s?.status === 'on_hold' || s?.status === 'cancelled')
+    ? (s?.previous_status || s?.status) : s?.status;
+  return POST_RECEIPT_STATUSES.includes(status);
+}
+export function shipmentWeightPending(s) {
+  return !shipmentReceivedAtSource(s) || !(Number(s?.total_weight ?? s?.weight) > 0);
+}
+export function shipmentPricePending(s) {
+  return !shipmentReceivedAtSource(s) || (s?.total_price ?? s?.price) == null;
+}
+
 export function fmtDate(value, lang) {
   if (!value) return '—';
   const d = new Date(value);

@@ -53,7 +53,7 @@ export default function EmployeeCreateShipment() {
     pickup_note: '', notes: '',
   });
   const [parcels, setParcels] = useState([
-    { type: '', description: '', item_count: 1, weight: 1, is_fragile: false, has_chemicals: false },
+    { type: '', description: '', item_count: 1, weight: '', is_fragile: false, has_chemicals: false },
   ]);
   const [errors, setErrors] = useState(null);
   const [error, setError] = useState(null);
@@ -97,7 +97,7 @@ export default function EmployeeCreateShipment() {
         type: p.type,
         description: p.description || null,
         item_count: Number(p.item_count) || 1,
-        weight: Number(p.weight) || 0.1,
+        weight: Number(p.weight),
         is_fragile: !!p.is_fragile,
         has_chemicals: !!p.has_chemicals,
       })),
@@ -122,8 +122,8 @@ export default function EmployeeCreateShipment() {
           <dl className="kv">
             <dt>رقم التتبع</dt><dd dir="ltr" style={{ textAlign: 'right' }}>{created.tracking_number}</dd>
             <dt>المستلم</dt><dd>{created.recipient_name} — <span dir="ltr">{created.recipient_phone}</span></dd>
-            <dt>السعر الإجمالي</dt><dd>{fmtMoney(created.total_price)}</dd>
-            <dt>الوزن الإجمالي</dt><dd>{created.total_weight} كغ</dd>
+            <dt>السعر الإجمالي</dt><dd>{created.total_price == null ? 'لم يحسب بعد' : fmtMoney(created.total_price)}</dd>
+            <dt>الوزن الإجمالي</dt><dd>{Number(created.total_weight) > 0 ? `${created.total_weight} كغ` : 'لم يوزن بعد'}</dd>
           </dl>
           <div className="btn-row" style={{ marginTop: 14 }}>
             <button className="btn primary" onClick={() => { setCreated(null); window.location.hash = '#/branch/console'; }}>العودة إلى بحث الشحنات</button>
@@ -214,7 +214,7 @@ export default function EmployeeCreateShipment() {
                 <input type="number" min="1" max="999" value={p.item_count} onChange={setParcel(i, 'item_count')} />
               </Field>
               <Field label="الوزن (كغ)" name={`parcels.${i}.weight`} errors={errors}>
-                <input type="number" min="0.1" step="any" value={p.weight} onChange={setParcel(i, 'weight')} />
+                <input type="number" min="0.1" step="any" value={p.weight} onChange={setParcel(i, 'weight')} placeholder="الوزن الفعلي بعد وزن الطرد" />
               </Field>
             </div>
             <label className="checkbox-line">
@@ -230,7 +230,7 @@ export default function EmployeeCreateShipment() {
         ))}
         <button
           type="button" className="btn small"
-          onClick={() => setParcels((ps) => [...ps, { type: '', description: '', item_count: 1, weight: 1, is_fragile: false, has_chemicals: false }])}
+          onClick={() => setParcels((ps) => [...ps, { type: '', description: '', item_count: 1, weight: '', is_fragile: false, has_chemicals: false }])}
         >
           + إضافة طرد
         </button>

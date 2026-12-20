@@ -5,7 +5,7 @@ import { useMyBranch } from '../hooks/useMyBranch';
 import { Empty, ErrorBox, Modal, Spinner } from '../components/ui';
 import { CourierSelect } from '../components/roster';
 import { usePlaceNames } from '../hooks/usePlaceNames';
-import { PICKUP_METHODS, fmtDate, fmtNum, label } from '../utils/labels';
+import { PICKUP_METHODS, fmtDate, fmtNum, label, shipmentWeightPending } from '../utils/labels';
 
 // «شحنات تحتاج توصيل» — pickup-assignment queue (redesign 2026-12-16).
 //
@@ -73,7 +73,7 @@ export default function PickupQueue() {
                     <td>{s.pickup_address || s.pickup_area_name || '—'}</td>
                     <td>{fmtDate(s.pickup_date)}</td>
                     <td>{fmtNum(s.parcels_count ?? s.parcels?.length)}</td>
-                    <td>{fmtNum(s.total_weight ?? s.weight)}</td>
+                    <td>{shipmentWeightPending(s) ? 'لم يوزن بعد' : fmtNum(s.total_weight ?? s.weight)}</td>
                     <td>
                       <button className="btn small" onClick={() => setSelected(s)}>إسناد موصّل</button>
                     </td>

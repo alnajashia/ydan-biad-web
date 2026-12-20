@@ -1,5 +1,5 @@
 import { useLang } from '../i18n/LanguageContext';
-import { SHIPMENT_STATUSES, fmtMoney, fmtNum, label, statusBadgeClass } from '../utils/labels';
+import { SHIPMENT_STATUSES, fmtMoney, fmtNum, label, shipmentPricePending, shipmentReceivedAtSource, shipmentWeightPending, statusBadgeClass } from '../utils/labels';
 
 // Shared shipments table used by Reports and admin Shipments.
 export default function ShipmentTable({ items, onRowClick, showCustomer = false }) {
@@ -32,11 +32,11 @@ export default function ShipmentTable({ items, onRowClick, showCustomer = false 
                 {s.recipient_name}
                 <div style={{ color: 'var(--muted)', fontSize: 12 }} dir="ltr">{s.recipient_phone}</div>
               </td>
-              <td>{s.sender_branch?.name || '—'}</td>
+              <td>{shipmentReceivedAtSource(s) && s.sender_branch?.name ? s.sender_branch.name : tr('لم تصل إلى فرع الإرسال بعد', 'Not yet at origin branch')}</td>
               <td>{s.receiver_branch?.name || '—'}</td>
               <td>{fmtNum(s.parcels_count)}</td>
-              <td>{fmtNum(s.total_weight)}</td>
-              <td>{fmtMoney(s.total_price, lang)}</td>
+              <td>{shipmentWeightPending(s) ? tr('لم يوزن بعد', 'Not weighed yet') : fmtNum(s.total_weight)}</td>
+              <td>{shipmentPricePending(s) ? tr('لم يحسب بعد', 'Not calculated yet') : fmtMoney(s.total_price, lang)}</td>
               {showCustomer && <td>{s.customer?.name || '—'}</td>}
             </tr>
           ))}
