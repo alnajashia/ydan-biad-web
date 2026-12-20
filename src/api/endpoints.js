@@ -195,3 +195,12 @@ export const referenceApi = {
   prices: () => api('/customer/reference/prices', { auth: false }),
   parcelTypes: () => api('/customer/reference/parcel-types', { auth: false }),
 };
+
+// ---------- admin: Android SMS Gateway ("يد بيد SMS Sender") ----------
+export const smsGatewayApi = {
+  settings: () => api('/admin/sms-gateway/settings'),
+  updateSettings: (body) => api('/admin/sms-gateway/settings', { method: 'PATCH', body }),
+  messages: (params = {}) => api(`/admin/sms-gateway/messages${qs(params)}`),
+  sendTest: (body) => api('/admin/sms-gateway/test', { method: 'POST', body }),
+  retry: (id) => api(`/admin/sms-gateway/messages/${id}/retry`, { method: 'POST' }),
+};

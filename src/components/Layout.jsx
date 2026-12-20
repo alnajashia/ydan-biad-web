@@ -11,7 +11,7 @@ import {
   Navigation,
   Box,
   CalendarClock,
-  Bell,
+  Bell, Smartphone,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
@@ -46,6 +46,7 @@ const ADMIN_NAV = [
   { href: '#/admin/parcel-types', labelKey: 'nav.parcelTypes', icon: Box },
   { href: '#/admin/schedules', labelKey: 'nav.schedules', icon: CalendarClock },
   { href: '#/admin/notifications', labelKey: 'nav.notifications', icon: Bell },
+  { href: '#/admin/sms-gateway', labelKey: 'nav.smsGateway', icon: Smartphone },
 ];
 
 export default function Layout({ route, children }) {
