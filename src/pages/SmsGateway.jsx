@@ -1,24 +1,42 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Lock, RefreshCw, Send, Smartphone, Unlock } from 'lucide-react';
 import { smsGatewayApi } from '../api/endpoints';
 import { clearApiCache } from '../api/client';
 import { useLang } from '../i18n/LanguageContext';
+import { Empty, ErrorBox, Field, Pagination, Select, Spinner } from '../components/ui';
 
+// Plain-language page: the system writes text messages (verification
+// codes, shipment updates…) and a company phone sends them. This page
+// lets the admin turn sending on/off, choose which phone line to use,
+// try a test message, and see what was sent.
 const STATUS_BADGES = {
-  queued: { ar: 'في الانتظار', en: 'Queued', cls: 'bg-warning-subtle text-warning-emphasis' },
-  sending: { ar: 'قيد الإرسال', en: 'Sending', cls: 'bg-info-subtle text-info-emphasis' },
-  sent: { ar: 'تم الإرسال', en: 'Sent', cls: 'bg-success-subtle text-success-emphasis' },
-  failed: { ar: 'فشل', en: 'Failed', cls: 'bg-danger-subtle text-danger-emphasis' },
+  queued: { ar: 'بانتظار الإرسال', en: 'Waiting to be sent', cls: 'badge amber' },
+  sending: { ar: 'جارٍ إرسالها الآن', en: 'Sending now', cls: 'badge teal' },
+  sent: { ar: 'أُرسلت', en: 'Sent', cls: 'badge green' },
+  failed: { ar: 'لم تُرسل', en: 'Not sent', cls: 'badge red' },
+};
+
+// Why each message was written, in everyday words (never raw codes).
+const PURPOSE_LABELS = {
+  otp: ['رمز تحقق', 'Verification code'],
+  registration_otp: ['رمز تحقق للتسجيل', 'Registration code'],
+  password_reset: ['رمز استعادة كلمة المرور', 'Password reset code'],
+  forgot_password: ['رمز استعادة كلمة المرور', 'Password reset code'],
+  account_activated: ['تفعيل الحساب', 'Account activated'],
+  shipment_created: ['إنشاء شحنة', 'Shipment created'],
+  shipment_status: ['تحديث حالة شحنة', 'Shipment update'],
+  courier_assignment: ['تكليف موصل باستلام شحنة', 'Courier pickup assignment'],
+  delivery_otp: ['رمز تسليم الشحنة', 'Delivery code'],
+  test: ['رسالة تجريبية', 'Test message'],
 };
 
 export default function SmsGateway() {
-  const { lang } = useLang();
-  const tr = (ar, en) => (lang === 'en' ? en : ar);
+  const { lang, tr } = useLang();
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [retryingId, setRetryingId] = useState(null);
 
   const [settings, setSettings] = useState(null);
   const [stats, setStats] = useState({ queued: 0, sending: 0, sent: 0, failed: 0, sent_today: 0 });
@@ -27,7 +45,7 @@ export default function SmsGateway() {
     preferred_sim_slot: 1,
     lock_sim_selection: false,
     poll_interval_seconds: 5,
-    send_delay_ms: 1500,
+    send_delay_seconds: 1.5,
   });
 
   const [messages, setMessages] = useState([]);
@@ -39,6 +57,17 @@ export default function SmsGateway() {
   const [testBody, setTestBody] = useState('');
   const [sendingTest, setSendingTest] = useState(false);
 
+  const applySettings = useCallback((s) => {
+    setSettings(s);
+    setForm({
+      enabled: Boolean(s.enabled),
+      preferred_sim_slot: s.preferred_sim_slot ?? '',
+      lock_sim_selection: Boolean(s.lock_sim_selection),
+      poll_interval_seconds: s.poll_interval_seconds ?? 5,
+      send_delay_seconds: (s.send_delay_ms ?? 1500) / 1000,
+    });
+  }, []);
+
   const loadAll = useCallback(async (force = false) => {
     if (force) clearApiCache();
     setLoading(true);
@@ -48,53 +77,41 @@ export default function SmsGateway() {
         smsGatewayApi.settings(),
         smsGatewayApi.messages({ status: statusFilter || undefined, page, per_page: 20 }),
       ]);
-      const s = cfgRes.settings;
-      setSettings(s);
+      applySettings(cfgRes.settings);
       setStats(cfgRes.stats || {});
-      setForm({
-        enabled: Boolean(s.enabled),
-        preferred_sim_slot: s.preferred_sim_slot ?? '',
-        lock_sim_selection: Boolean(s.lock_sim_selection),
-        poll_interval_seconds: s.poll_interval_seconds ?? 5,
-        send_delay_ms: s.send_delay_ms ?? 1500,
-      });
       setMessages(msgRes.data || []);
       setMeta(msgRes.meta || null);
     } catch (err) {
-      setError(err?.message || tr('تعذر تحميل بيانات بوابة الرسائل.', 'Failed to load SMS gateway data.'));
+      setError(err?.message
+        ? err
+        : new Error(tr('تعذر تحميل صفحة الرسائل، حاول مرة أخرى.', 'Could not load the messages page, please try again.')));
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, page, lang]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusFilter, page, lang, applySettings]);
 
   useEffect(() => { loadAll(false); }, [loadAll]);
 
   const handleSave = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setSaving(true);
     setError(null);
     setNotice(null);
     try {
-      const payload = {
+      const res = await smsGatewayApi.updateSettings({
         enabled: form.enabled,
         preferred_sim_slot: form.preferred_sim_slot === '' ? null : Number(form.preferred_sim_slot),
         lock_sim_selection: form.lock_sim_selection,
         poll_interval_seconds: Number(form.poll_interval_seconds),
-        send_delay_ms: Number(form.send_delay_ms),
-      };
-      const res = await smsGatewayApi.updateSettings(payload);
-      setSettings(res.settings);
-      setStats(res.stats || {});
-      setForm({
-        enabled: Boolean(res.settings.enabled),
-        preferred_sim_slot: res.settings.preferred_sim_slot ?? '',
-        lock_sim_selection: Boolean(res.settings.lock_sim_selection),
-        poll_interval_seconds: res.settings.poll_interval_seconds ?? 5,
-        send_delay_ms: res.settings.send_delay_ms ?? 1500,
+        send_delay_ms: Math.round(Number(form.send_delay_seconds) * 1000),
       });
-      setNotice(tr('تم حفظ إعدادات بوابة الرسائل وتطبيقها على جهاز الإرسال.', 'SMS gateway settings saved and applied.'));
+      applySettings(res.settings);
+      setStats(res.stats || {});
+      setNotice(tr('تم حفظ الإعدادات، وسيعمل بها هاتف الإرسال مباشرة.', 'Settings saved; the sending phone will use them right away.'));
     } catch (err) {
-      setError(err?.message || tr('تعذر حفظ الإعدادات.', 'Failed to save settings.'));
+      setError(err?.message ? err : new Error(tr('تعذر حفظ الإعدادات، حاول مرة أخرى.', 'Could not save the settings, please try again.')));
     } finally {
       setSaving(false);
     }
@@ -102,283 +119,311 @@ export default function SmsGateway() {
 
   const handleSendTest = async (e) => {
     e.preventDefault();
-    if (!testPhone.trim()) return;
+    if (!testPhone.trim() || sendingTest) return;
     setSendingTest(true);
     setError(null);
     setNotice(null);
     try {
       await smsGatewayApi.sendTest({ phone: testPhone.trim(), body: testBody.trim() || undefined });
-      setNotice(tr('تمت إضافة الرسالة التجريبية إلى طابور الإرسال.', 'Test SMS queued for delivery.'));
+      setNotice(tr('أُضيفت الرسالة التجريبية، وستصل إلى الرقم خلال لحظات إذا كان هاتف الإرسال يعمل.', 'Test message added; it should arrive within moments if the sending phone is on.'));
       setTestBody('');
       await loadAll(true);
     } catch (err) {
-      setError(err?.message || tr('تعذر إرسال الرسالة التجريبية.', 'Failed to queue test SMS.'));
+      setError(err?.message ? err : new Error(tr('تعذر إرسال الرسالة التجريبية، تأكد من الرقم وحاول مرة أخرى.', 'Could not send the test message; check the number and try again.')));
     } finally {
       setSendingTest(false);
     }
   };
 
   const handleRetry = async (id) => {
+    if (retryingId) return;
+    setRetryingId(id);
     setError(null);
     try {
       await smsGatewayApi.retry(id);
+      setNotice(tr('أُعيدت الرسالة إلى قائمة الإرسال.', 'The message was put back in line to be sent.'));
       await loadAll(true);
     } catch (err) {
-      setError(err?.message || tr('تعذر إعادة المحاولة.', 'Retry failed.'));
+      setError(err?.message ? err : new Error(tr('تعذر إعادة إرسال الرسالة، حاول مرة أخرى.', 'Could not resend the message, please try again.')));
+    } finally {
+      setRetryingId(null);
     }
   };
 
+  const purposeLabel = (purpose) => {
+    const entry = PURPOSE_LABELS[purpose];
+    if (!entry) return tr('رسالة من النظام', 'System message');
+    return lang === 'en' ? entry[1] : entry[0];
+  };
+
+  const lineLabel = (slot) => (slot === 2
+    ? tr('الشريحة الثانية', 'Second line')
+    : tr('الشريحة الأولى', 'First line'));
+
   return (
-    <div className="container-fluid px-0">
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-        <div>
-          <h4 className="mb-1 d-flex align-items-center gap-2">
-            <Smartphone size={22} />
-            {tr('بوابة رسائل SMS (يد بيد SMS Sender)', 'SMS Gateway (Ydan Biad SMS Sender)')}
-          </h4>
-          <div className="text-muted small">
-            {settings?.online ? (
-              <span className="badge bg-success-subtle text-success-emphasis">
-                ● {tr('جهاز الإرسال متصل الآن', 'Gateway Device Online')}
-                {settings.device_name ? ` — ${settings.device_name}` : ''}
-              </span>
-            ) : (
-              <span className="badge bg-secondary-subtle text-secondary-emphasis">
-                ● {tr('جهاز الإرسال غير متصل حالياً', 'Gateway Device Offline')}
-              </span>
-            )}
-            {settings && !settings.gateway_key_configured && (
-              <span className="badge bg-danger-subtle text-danger-emphasis ms-2">
-                {tr('تنبيه: SMS_GATEWAY_KEY غير مضبوط في السيرفر', 'Warning: SMS_GATEWAY_KEY not set')}
-              </span>
-            )}
-          </div>
-        </div>
-        <button type="button" className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1" onClick={() => loadAll(true)} disabled={loading}>
-          <RefreshCw size={15} />
-          {tr('تحديث', 'Refresh')}
-        </button>
+    <div>
+      <h1 className="page-title">{tr('رسائل الهاتف النصية', 'Text Messages')}</h1>
+      <div className="page-sub">
+        {tr(
+          'الرسائل التي يرسلها النظام إلى العملاء والموظفين — مثل رموز التحقق وتحديثات الشحنات — وتخرج من هاتف الشركة.',
+          'Messages the system sends to customers and staff — such as verification codes and shipment updates — sent from the company phone.',
+        )}
       </div>
 
-      {error && <div className="alert alert-danger py-2">{error}</div>}
-      {notice && <div className="alert alert-success py-2">{notice}</div>}
+      {notice && <div className="alert ok">{notice}</div>}
+      <ErrorBox error={error} onRetry={() => loadAll(true)} />
 
-      <div className="row g-3 mb-3">
+      {settings && !settings.gateway_key_configured && (
+        <div className="alert error">
+          {tr(
+            'إعدادات ربط هاتف الإرسال غير مكتملة بعد، لذلك لن تخرج الرسائل حتى تكتمل. تواصل مع المسؤول التقني لإتمام الربط.',
+            'The sending phone is not fully connected yet, so messages will not go out until the connection is completed. Please contact technical support.',
+          )}
+        </div>
+      )}
+
+      <div className="ui-stat-grid">
+        <div className="ui-stat">
+          <span className="ui-stat-label">{tr('هاتف الإرسال', 'Sending phone')}</span>
+          <span className="ui-stat-value ui-stat-value-sm">
+            {settings?.online
+              ? tr('يعمل ومتصل الآن', 'On and connected')
+              : tr('غير متصل حالياً', 'Not connected now')}
+          </span>
+          <span className="ui-stat-note">
+            {settings?.online && settings.device_name
+              ? settings.device_name
+              : tr('تأكد أن الهاتف مشغّل ومتصل بالإنترنت', 'Make sure the phone is on and online')}
+          </span>
+        </div>
         {[
-          { label: tr('في الانتظار', 'Queued'), val: stats.queued ?? 0, cls: 'text-warning' },
-          { label: tr('قيد الإرسال', 'Sending'), val: stats.sending ?? 0, cls: 'text-info' },
-          { label: tr('مرسلة بنجاح', 'Sent'), val: stats.sent ?? 0, cls: 'text-success' },
-          { label: tr('فاشلة', 'Failed'), val: stats.failed ?? 0, cls: 'text-danger' },
+          { label: tr('بانتظار الإرسال', 'Waiting to be sent'), val: stats.queued ?? 0, note: tr('رسائل لم تخرج بعد', 'Not sent yet') },
+          { label: tr('أُرسلت اليوم', 'Sent today'), val: stats.sent_today ?? stats.sent ?? 0, note: tr('رسائل وصلت بنجاح', 'Delivered successfully') },
+          { label: tr('لم تُرسل', 'Not sent'), val: stats.failed ?? 0, note: tr('يمكنك إعادة إرسالها من السجل بالأسفل', 'You can resend them from the list below') },
         ].map((k) => (
-          <div key={k.label} className="col-6 col-md-3">
-            <div className="card border-0 shadow-sm h-100">
-              <div className="card-body py-3">
-                <div className="text-muted small">{k.label}</div>
-                <div className={`fs-4 fw-bold ${k.cls}`}>{k.val}</div>
-              </div>
-            </div>
+          <div key={k.label} className="ui-stat">
+            <span className="ui-stat-label">{k.label}</span>
+            <span className="ui-stat-value">{k.val}</span>
+            <span className="ui-stat-note">{k.note}</span>
           </div>
         ))}
       </div>
 
-      <div className="row g-3 mb-4">
-        <div className="col-lg-7">
-          <form onSubmit={handleSave} className="card border-0 shadow-sm h-100">
-            <div className="card-body">
-              <h6 className="fw-bold mb-3">{tr('التحكم بالشريحة وإعدادات الإرسال', 'SIM & Gateway Control')}</h6>
+      <div className="grid two" style={{ marginBottom: 16 }}>
+        <form onSubmit={handleSave} className="card">
+          <h2 className="fy-card-title ui-card-heading">{tr('إعدادات الإرسال', 'Sending settings')}</h2>
 
-              <div className="form-check form-switch mb-3">
-                <input
-                  id="gw-enabled"
-                  type="checkbox"
-                  className="form-check-input"
-                  checked={form.enabled}
-                  onChange={(e) => setForm((f) => ({ ...f, enabled: e.target.checked }))}
-                />
-                <label className="form-check-label fw-semibold" htmlFor="gw-enabled">
-                  {tr('تفعيل إرسال الرسائل عبر تطبيق الهاتف', 'Enable SMS Gateway Sending')}
-                </label>
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label fw-semibold">{tr('الشريحة المختارة من السيرفر (SIM)', 'Preferred SIM Slot')}</label>
-                <div className="d-flex flex-wrap gap-2">
-                  {[
-                    { value: 1, label: 'SIM 1' },
-                    { value: 2, label: 'SIM 2' },
-                    { value: '', label: tr('تلقائي (حسب الجهاز)', 'Device Default') },
-                  ].map((opt) => (
-                    <button
-                      key={String(opt.value)}
-                      type="button"
-                      className={`btn btn-sm ${form.preferred_sim_slot === opt.value ? 'btn-primary' : 'btn-outline-secondary'}`}
-                      disabled={opt.value === '' && form.lock_sim_selection}
-                      onClick={() => setForm((f) => ({ ...f, preferred_sim_slot: opt.value }))}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-                {Array.isArray(settings?.available_sims) && settings.available_sims.length > 0 && (
-                  <div className="small text-muted mt-2">
-                    {tr('الشرائح المكتشفة في الجهاز:', 'Detected SIMs on device:')}{' '}
-                    {settings.available_sims.map((s) => `SIM ${s.slot}: ${s.carrier || s.display_name || '—'}`).join(' | ')}
-                  </div>
-                )}
-              </div>
-
-              <div className="p-3 rounded border bg-body-tertiary mb-3">
-                <div className="form-check form-switch mb-1">
-                  <input
-                    id="gw-lock-sim"
-                    type="checkbox"
-                    className="form-check-input"
-                    checked={form.lock_sim_selection}
-                    onChange={(e) => {
-                      const locked = e.target.checked;
-                      setForm((f) => ({
-                        ...f,
-                        lock_sim_selection: locked,
-                        preferred_sim_slot: locked && f.preferred_sim_slot === '' ? 1 : f.preferred_sim_slot,
-                      }));
-                    }}
-                  />
-                  <label className="form-check-label fw-bold d-inline-flex align-items-center gap-1" htmlFor="gw-lock-sim">
-                    {form.lock_sim_selection ? <Lock size={15} className="text-danger" /> : <Unlock size={15} className="text-success" />}
-                    {tr('قفل اختيار الشريحة على الهاتف (تحكم حصري من الباك إند)', 'Lock SIM selection on phone app (Backend Master Override)')}
-                  </label>
-                </div>
-                <div className="small text-muted">
-                  {form.lock_sim_selection
-                    ? tr('مُفعّل: سيتم تعطيل زر اختيار الشريحة داخل تطبيق الهاتف وفرض الشريحة المختارة أعلاه.', 'Locked: Phone app SIM picker is disabled and forced to the backend SIM slot above.')
-                    : tr('مفتوح: يستطيع صاحب الهاتف اختيار SIM 1 أو SIM 2 بحرية من داخل التطبيق.', 'Unlocked: Phone app user can freely choose SIM 1 or SIM 2.')}
-                </div>
-              </div>
-
-              <div className="row g-2 mb-3">
-                <div className="col-6">
-                  <label className="form-label small">{tr('فترة الفحص (ثوانٍ)', 'Poll Interval (sec)')}</label>
-                  <input
-                    type="number"
-                    min={3}
-                    max={60}
-                    className="form-control form-control-sm"
-                    value={form.poll_interval_seconds}
-                    onChange={(e) => setForm((f) => ({ ...f, poll_interval_seconds: e.target.value }))}
-                  />
-                </div>
-                <div className="col-6">
-                  <label className="form-label small">{tr('فاصل بين الرسائل (ملّي ثانية)', 'Delay Between SMS (ms)')}</label>
-                  <input
-                    type="number"
-                    min={500}
-                    max={10000}
-                    step={100}
-                    className="form-control form-control-sm"
-                    value={form.send_delay_ms}
-                    onChange={(e) => setForm((f) => ({ ...f, send_delay_ms: e.target.value }))}
-                  />
-                </div>
-              </div>
-
-              <button type="submit" className="btn btn-primary btn-sm" disabled={saving}>
-                {saving ? tr('جاري الحفظ...', 'Saving...') : tr('حفظ الإعدادات', 'Save Settings')}
-              </button>
+          <div className="form-check form-switch" style={{ marginBottom: 16 }}>
+            <input
+              id="sms-enabled"
+              type="checkbox"
+              className="form-check-input"
+              checked={form.enabled}
+              onChange={(e) => setForm((f) => ({ ...f, enabled: e.target.checked }))}
+            />
+            <label className="form-check-label fw-semibold" htmlFor="sms-enabled">
+              {tr('إرسال الرسائل مفعّل', 'Sending messages is on')}
+            </label>
+            <div className="hint">
+              {form.enabled
+                ? tr('الرسائل الجديدة تخرج تلقائياً من هاتف الشركة.', 'New messages go out automatically from the company phone.')
+                : tr('الرسائل الجديدة ستبقى بانتظار الإرسال حتى تفعّل الإرسال من جديد.', 'New messages will wait until you turn sending back on.')}
             </div>
-          </form>
-        </div>
-
-        <div className="col-lg-5">
-          <form onSubmit={handleSendTest} className="card border-0 shadow-sm h-100">
-            <div className="card-body">
-              <h6 className="fw-bold mb-3 d-flex align-items-center gap-2">
-                <Send size={16} />
-                {tr('إرسال رسالة تجريبية', 'Send Test SMS')}
-              </h6>
-              <div className="mb-2">
-                <label className="form-label small">{tr('رقم الهاتف اليمني (9 أرقام تبدأ بـ 7)', 'Yemeni Phone (9 digits starting with 7)')}</label>
-                <input
-                  type="tel"
-                  className="form-control form-control-sm"
-                  placeholder="771234567"
-                  value={testPhone}
-                  onChange={(e) => setTestPhone(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="mb-3">
-                <label className="form-label small">{tr('نص الرسالة (اختياري)', 'Message Body (Optional)')}</label>
-                <textarea
-                  rows={3}
-                  className="form-control form-control-sm"
-                  placeholder={tr('اتركه فارغاً لاستخدام الرسالة التجريبية الافتراضية', 'Leave empty for default test message')}
-                  value={testBody}
-                  onChange={(e) => setTestBody(e.target.value)}
-                />
-              </div>
-              <button type="submit" className="btn btn-success btn-sm" disabled={sendingTest}>
-                {sendingTest ? tr('جاري الإضافة...', 'Queuing...') : tr('إرسال إلى الطابور', 'Queue Test SMS')}
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-
-      <div className="card border-0 shadow-sm">
-        <div className="card-body">
-          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-            <h6 className="fw-bold mb-0">{tr('سجل رسائل SMS', 'SMS Messages Log')}</h6>
-            <select
-              className="form-select form-select-sm"
-              style={{ width: 'auto' }}
-              value={statusFilter}
-              onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-            >
-              <option value="">{tr('كل الحالات', 'All statuses')}</option>
-              <option value="queued">{tr('في الانتظار', 'Queued')}</option>
-              <option value="sending">{tr('قيد الإرسال', 'Sending')}</option>
-              <option value="sent">{tr('تم الإرسال', 'Sent')}</option>
-              <option value="failed">{tr('فشل', 'Failed')}</option>
-            </select>
           </div>
 
-          <div className="table-responsive">
-            <table className="table table-sm align-middle mb-0">
+          <Field
+            label={tr('من أي شريحة تُرسل الرسائل؟', 'Which line should messages be sent from?')}
+            hint={Array.isArray(settings?.available_sims) && settings.available_sims.length > 0
+              ? `${tr('الشرائح الموجودة في الهاتف:', 'Lines found in the phone:')} ${settings.available_sims.map((s) => `${lineLabel(s.slot)}${s.carrier || s.display_name ? ` (${s.carrier || s.display_name})` : ''}`).join('، ')}`
+              : undefined}
+          >
+            <div className="chips">
+              {[
+                { value: 1, label: tr('الشريحة الأولى', 'First line') },
+                { value: 2, label: tr('الشريحة الثانية', 'Second line') },
+                { value: '', label: tr('يختارها الهاتف تلقائياً', 'Let the phone choose') },
+              ].map((opt) => (
+                <button
+                  key={String(opt.value)}
+                  type="button"
+                  className={form.preferred_sim_slot === opt.value ? 'active' : ''}
+                  disabled={opt.value === '' && form.lock_sim_selection}
+                  onClick={() => setForm((f) => ({ ...f, preferred_sim_slot: opt.value }))}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </Field>
+
+          <div className="form-check form-switch" style={{ margin: '16px 0' }}>
+            <input
+              id="sms-lock-line"
+              type="checkbox"
+              className="form-check-input"
+              checked={form.lock_sim_selection}
+              onChange={(e) => {
+                const locked = e.target.checked;
+                setForm((f) => ({
+                  ...f,
+                  lock_sim_selection: locked,
+                  preferred_sim_slot: locked && f.preferred_sim_slot === '' ? 1 : f.preferred_sim_slot,
+                }));
+              }}
+            />
+            <label className="form-check-label fw-semibold" htmlFor="sms-lock-line">
+              {tr('منع تغيير الشريحة من الهاتف', 'Do not allow changing the line from the phone')}
+            </label>
+            <div className="hint">
+              {form.lock_sim_selection
+                ? tr('لن يستطيع من يحمل الهاتف تغيير الشريحة، وستخرج الرسائل دائماً من الشريحة المختارة أعلاه.', 'Whoever holds the phone cannot change the line; messages will always use the line chosen above.')
+                : tr('يستطيع من يحمل الهاتف اختيار الشريحة من داخل التطبيق.', 'Whoever holds the phone can choose the line inside the app.')}
+            </div>
+          </div>
+
+          <div className="form-grid">
+            <Field
+              label={tr('كل كم ثانية يتحقق الهاتف من وجود رسائل جديدة؟', 'How often should the phone check for new messages (seconds)?')}
+              hint={tr('رقم أصغر يعني وصولاً أسرع، و5 ثوانٍ مناسبة عادة.', 'A smaller number means faster delivery; 5 seconds is usually fine.')}
+            >
+              <input
+                type="number"
+                min={3}
+                max={60}
+                className="form-control shadow-none"
+                value={form.poll_interval_seconds}
+                onChange={(e) => setForm((f) => ({ ...f, poll_interval_seconds: e.target.value }))}
+              />
+            </Field>
+            <Field
+              label={tr('الانتظار بين كل رسالة وأخرى (بالثواني)', 'Wait between one message and the next (seconds)')}
+              hint={tr('مهلة قصيرة بين الرسائل حتى لا يرفضها مشغّل الاتصالات.', 'A short pause between messages so the carrier does not block them.')}
+            >
+              <input
+                type="number"
+                min={0.5}
+                max={10}
+                step={0.1}
+                className="form-control shadow-none"
+                value={form.send_delay_seconds}
+                onChange={(e) => setForm((f) => ({ ...f, send_delay_seconds: e.target.value }))}
+              />
+            </Field>
+          </div>
+
+          <button type="submit" className="btn primary" disabled={saving} style={{ marginTop: 16 }}>
+            {saving ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ الإعدادات', 'Save settings')}
+          </button>
+        </form>
+
+        <form onSubmit={handleSendTest} className="card">
+          <h2 className="fy-card-title ui-card-heading">{tr('تجربة الإرسال', 'Try sending')}</h2>
+          <div className="page-sub" style={{ marginBottom: 12 }}>
+            {tr('أرسل رسالة إلى رقمك للتأكد أن كل شيء يعمل.', 'Send a message to your own number to make sure everything works.')}
+          </div>
+          <Field label={tr('رقم الهاتف', 'Phone number')} hint={tr('رقم يمني من 9 أرقام يبدأ بـ 7، مثال: 771234567', 'A 9-digit Yemeni number starting with 7, e.g. 771234567')}>
+            <input
+              type="tel"
+              inputMode="numeric"
+              className="form-control shadow-none"
+              placeholder="771234567"
+              value={testPhone}
+              onChange={(e) => setTestPhone(e.target.value)}
+              required
+            />
+          </Field>
+          <Field label={tr('نص الرسالة (اختياري)', 'Message text (optional)')} hint={tr('اتركه فارغاً وستُرسل رسالة تجريبية جاهزة.', 'Leave it empty and a ready-made test message will be sent.')}>
+            <textarea
+              rows={3}
+              className="form-control shadow-none"
+              value={testBody}
+              onChange={(e) => setTestBody(e.target.value)}
+            />
+          </Field>
+          <button type="submit" className="btn primary" disabled={sendingTest || !testPhone.trim()} style={{ marginTop: 16 }}>
+            {sendingTest ? tr('جارٍ الإرسال…', 'Sending…') : tr('إرسال الرسالة التجريبية', 'Send test message')}
+          </button>
+        </form>
+      </div>
+
+      <div className="card">
+        <h2 className="fy-card-title ui-card-heading">{tr('سجل الرسائل', 'Message history')}</h2>
+
+        <div className="toolbar ui-list-toolbar">
+          <Field label={tr('حالة الرسالة', 'Message status')}>
+            <Select
+              name="statusFilter"
+              value={statusFilter}
+              onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
+              placeholder={tr('كل الحالات', 'All statuses')}
+              options={[
+                { value: 'queued', label: tr('بانتظار الإرسال', 'Waiting to be sent') },
+                { value: 'sending', label: tr('جارٍ إرسالها الآن', 'Sending now') },
+                { value: 'sent', label: tr('أُرسلت', 'Sent') },
+                { value: 'failed', label: tr('لم تُرسل', 'Not sent') },
+              ]}
+            />
+          </Field>
+          {statusFilter && (
+            <button type="button" className="btn" onClick={() => { setStatusFilter(''); setPage(1); }}>
+              {tr('مسح الفلترة', 'Clear filter')}
+            </button>
+          )}
+          <span className="hint" role="status">
+            {meta
+              ? tr(`النتائج: ${messages.length} من ${meta.total} رسالة`, `Results: ${messages.length} of ${meta.total} messages`)
+              : ''}
+          </span>
+          <button type="button" className="btn ui-toolbar-end" onClick={() => loadAll(true)} disabled={loading}>
+            {loading ? tr('جارٍ التحديث…', 'Refreshing…') : tr('تحديث القائمة', 'Refresh list')}
+          </button>
+        </div>
+
+        {loading && messages.length === 0 && <Spinner />}
+        {!loading && messages.length === 0 && (
+          <Empty text={statusFilter
+            ? tr('لا توجد رسائل بهذه الحالة — جرّب حالة أخرى أو امسح الفلترة', 'No messages with this status — try another status or clear the filter')
+            : tr('لا توجد رسائل بعد، ستظهر هنا أول رسالة يرسلها النظام', 'No messages yet; the first message the system sends will appear here')} />
+        )}
+        {messages.length > 0 && (
+          <div className="table-wrap">
+            <table className="tbl">
               <thead>
                 <tr>
-                  <th>#</th>
-                  <th>{tr('الهاتف', 'Phone')}</th>
-                  <th>{tr('النص', 'Body')}</th>
-                  <th>{tr('الغرض', 'Purpose')}</th>
+                  <th>{tr('إلى رقم', 'To number')}</th>
+                  <th>{tr('نص الرسالة', 'Message')}</th>
+                  <th>{tr('سبب الرسالة', 'Reason')}</th>
                   <th>{tr('الحالة', 'Status')}</th>
-                  <th>SIM</th>
-                  <th>{tr('إجراء', 'Action')}</th>
+                  <th>{tr('الشريحة', 'Line')}</th>
+                  <th>{tr('إجراءات', 'Actions')}</th>
                 </tr>
               </thead>
               <tbody>
-                {messages.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="text-center text-muted py-4">
-                      {loading ? tr('جاري التحميل...', 'Loading...') : tr('لا توجد رسائل بعد.', 'No messages yet.')}
-                    </td>
-                  </tr>
-                ) : messages.map((m) => {
-                  const badge = STATUS_BADGES[m.status] || { ar: m.status, en: m.status, cls: 'bg-secondary-subtle' };
+                {messages.map((m) => {
+                  const badge = STATUS_BADGES[m.status] || { ar: 'غير معروفة', en: 'Unknown', cls: 'badge gray' };
                   return (
                     <tr key={m.id}>
-                      <td>{m.id}</td>
-                      <td dir="ltr">{m.recipient_phone}</td>
-                      <td style={{ maxWidth: 320 }} className="small">
+                      <td dir="ltr" style={{ textAlign: 'right' }}>{m.recipient_phone}</td>
+                      <td style={{ maxWidth: 320 }}>
                         <div>{m.body}</div>
-                        {m.error_message && <div className="text-danger">{m.error_message}</div>}
+                        {m.status === 'failed' && (
+                          <div className="hint">
+                            {tr('لم تصل الرسالة — تأكد أن هاتف الإرسال يعمل ومتصل، ثم أعد إرسالها.', 'The message did not go through — make sure the sending phone is on and connected, then resend it.')}
+                          </div>
+                        )}
                       </td>
-                      <td className="small text-muted">{m.purpose}</td>
-                      <td><span className={`badge ${badge.cls}`}>{lang === 'en' ? badge.en : badge.ar}</span></td>
-                      <td>{m.sim_slot_used ? `SIM ${m.sim_slot_used}` : '—'}</td>
+                      <td>{purposeLabel(m.purpose)}</td>
+                      <td><span className={badge.cls}>{lang === 'en' ? badge.en : badge.ar}</span></td>
+                      <td>{m.sim_slot_used ? lineLabel(m.sim_slot_used) : '—'}</td>
                       <td>
                         {m.status === 'failed' && (
-                          <button type="button" className="btn btn-outline-primary btn-sm py-0" onClick={() => handleRetry(m.id)}>
-                            {tr('إعادة', 'Retry')}
+                          <button
+                            type="button"
+                            className="btn small"
+                            disabled={retryingId === m.id}
+                            onClick={() => handleRetry(m.id)}
+                          >
+                            {retryingId === m.id ? tr('جارٍ الإرسال…', 'Sending…') : tr('إعادة الإرسال', 'Resend')}
                           </button>
                         )}
                       </td>
@@ -388,21 +433,9 @@ export default function SmsGateway() {
               </tbody>
             </table>
           </div>
+        )}
 
-          {meta && meta.last_page > 1 && (
-            <div className="d-flex justify-content-between align-items-center mt-3 small">
-              <span>{tr(`صفحة ${meta.current_page} من ${meta.last_page}`, `Page ${meta.current_page} of ${meta.last_page}`)}</span>
-              <div className="btn-group btn-group-sm">
-                <button type="button" className="btn btn-outline-secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                  {tr('السابق', 'Prev')}
-                </button>
-                <button type="button" className="btn btn-outline-secondary" disabled={page >= meta.last_page} onClick={() => setPage((p) => p + 1)}>
-                  {tr('التالي', 'Next')}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+        <Pagination meta={meta} onPage={setPage} />
       </div>
     </div>
   );
