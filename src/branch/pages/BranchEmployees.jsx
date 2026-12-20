@@ -8,6 +8,7 @@ import { useMyBranch } from '../hooks/useMyBranch';
 import { Empty, ErrorBox, Field, Modal, Select, Spinner } from '../components/ui';
 import { DatePicker, ImageUpload, PasswordInput } from '../components/inputs';
 import { GENDERS, IDENTITY_TYPES, USER_STATUSES, fmtDate } from '../utils/labels';
+import { filled } from '../../utils/formState';
 
 // Branch-manager employee management (own branch only).
 //
@@ -197,6 +198,13 @@ function EmployeeFormModal({ branchName, onClose, onDone }) {
     ? pageOf(jobsFetch.data).items
     : (jobsFetch.data?.jobs || jobsFetch.data?.data || []);
 
+  // Grey until the chosen mode's required fields are filled
+  // (identity photos stay optional, exactly as the form marks them).
+  const canSave = mode === 'existing'
+    ? filled(existingUserId, form.job_id)
+    : filled(form.full_name, form.phone, form.password, form.password_confirmation,
+      form.gender, form.job_id, form.identity_number, form.identity_expiry_date);
+
   const submit = async (e) => {
     e.preventDefault();
     if (busy) return;
@@ -361,13 +369,16 @@ function EmployeeFormModal({ branchName, onClose, onDone }) {
         )}
         <div className="btn-row ui-form-actions emp-footer">
           <button className="btn primary"
-            disabled={busy || jobsFetch.loading || (mode === 'existing' && (!existingUserId || !form.job_id))}>
+            disabled={busy || jobsFetch.loading || !canSave}>
             {busy ? 'جارٍ الحفظ…' : (isEdit ? 'حفظ التعديلات' : <>إنشاء الموظف <UserPlus size={17} aria-hidden="true" /></>)}
           </button>
           <button type="button" className="btn" onClick={onClose} disabled={busy}>إلغاء</button>
           {jobsFetch.loading && <span className="hint">جارٍ تحميل قائمة الوظائف…</span>}
           {mode === 'existing' && !busy && (!existingUserId || !form.job_id) && (
             <span className="hint">اختر حساب المستخدم والوظيفة أولاً لإنشاء الموظف.</span>
+          )}
+          {mode === 'new' && !busy && !canSave && (
+            <span className="hint">أكمل الحقول المطلوبة أولاً لإنشاء الموظف.</span>
           )}
         </div>
       </form>

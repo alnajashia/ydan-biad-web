@@ -10,6 +10,7 @@ import {
   scopeDescription, shipmentPermissionSummary, shipmentPermissionsEqual,
   statusBadgeClass,
 } from '../utils/labels';
+import { changed, filled } from '../utils/formState';
 
 export default function Locations() {
   const { tr } = useLang();
@@ -318,7 +319,10 @@ function BranchesTab() {
 // matrix, with the explanation of every scope.
 function BranchShipmentPermissionsForm({ branch, onClose, onDone }) {
   const { tr } = useLang();
-  const [permissions, setPermissions] = useState(() => branchPermissions(branch));
+  const [initialPermissions] = useState(() => branchPermissions(branch));
+  const [permissions, setPermissions] = useState(initialPermissions);
+  // Grey until the matrix differs from what the branch already has.
+  const dirty = !shipmentPermissionsEqual(normalizeShipmentPermissions(permissions), initialPermissions);
   const [errors, setErrors] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -347,9 +351,10 @@ function BranchShipmentPermissionsForm({ branch, onClose, onDone }) {
           <ShipmentPermissionsMatrix value={permissions} onChange={setPermissions} />
         </Field>
         <div className="btn-row">
-          <button className="btn primary" disabled={busy}>
+          <button className="btn primary" disabled={busy || !dirty}>
             {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ', 'Save')}
           </button>
+          {dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
         </div>
       </form>
@@ -359,7 +364,7 @@ function BranchShipmentPermissionsForm({ branch, onClose, onDone }) {
 
 function BranchForm({ branch, cities, employees, empName, onClose, onDone }) {
   const { lang, tr, locName } = useLang();
-  const [f, setF] = useState({
+  const [initialForm] = useState(() => ({
     name: branch?.name || '',
     status: branch?.status || 'active',
     address_details: branch?.address_details || '',
@@ -369,7 +374,8 @@ function BranchForm({ branch, cities, employees, empName, onClose, onDone }) {
     district_id: branch?.district_id || '',
     manager_employee_id: branch?.manager_employee_id || '',
     shipment_permissions: branch ? branchPermissions(branch) : { ...DEFAULT_SHIPMENT_PERMISSIONS },
-  });
+  }));
+  const [f, setF] = useState(initialForm);
   const [errors, setErrors] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -389,6 +395,15 @@ function BranchForm({ branch, cities, employees, empName, onClose, onDone }) {
   const noDeliveryPrice = Boolean(f.city_id)
     && chosenCity?.delivery_price == null
     && chosenDistrict?.delivery_price == null;
+
+  // Grey until ready: edit = any field (incl. the permissions
+  // matrix and the map pin) changed; create = name and city filled
+  // (district, manager, map and address are optional).
+  const { shipment_permissions: _initialPerms, ...initialScalars } = initialForm;
+  const { shipment_permissions: _currentPerms, ...currentScalars } = f;
+  const dirty = changed(initialScalars, currentScalars)
+    || !shipmentPermissionsEqual(normalizeShipmentPermissions(f.shipment_permissions), initialForm.shipment_permissions);
+  const canSave = branch ? dirty : filled(f.name, f.city_id);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -485,9 +500,10 @@ function BranchForm({ branch, cities, employees, empName, onClose, onDone }) {
           <textarea name="address_details" value={f.address_details} onChange={set('address_details')} rows={2} style={{ width: '100%' }} />
         </Field>
         <div className="btn-row">
-          <button className="btn primary" disabled={busy}>
+          <button className="btn primary" disabled={busy || !canSave}>
             {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ', 'Save')}
           </button>
+          {branch && dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
         </div>
       </form>
@@ -559,6 +575,7 @@ function CitiesTab() {
       />
       {form !== null && (
         <SimpleForm
+          isEdit={!!form.id}
           title={form.id ? `${tr('تعديل مدينة:', 'Edit City:')} ${locName(form)}` : tr('مدينة جديدة', 'New City')}
           fields={[
             { name: 'name_ar', label: tr('الاسم بالعربية', 'Arabic Name'), value: form.name_ar || '' },
@@ -671,7 +688,12 @@ function DistrictsTab() {
 
 function DistrictForm({ district, cities, onClose, onDone }) {
   const { tr, locName } = useLang();
-  const [f, setF] = useState({ city_id: district?.city_id || '', name_ar: district?.name_ar || '', name_en: district?.name_en || '', code: district?.code || '', delivery_price: district?.delivery_price ?? '' });
+  const [initialForm] = useState(() => ({ city_id: district?.city_id || '', name_ar: district?.name_ar || '', name_en: district?.name_en || '', code: district?.code || '', delivery_price: district?.delivery_price ?? '' }));
+  const [f, setF] = useState(initialForm);
+  // Grey until ready: edit = something changed; create = city and
+  // Arabic name filled (English name, code, price are optional).
+  const dirty = changed(initialForm, f);
+  const canSave = district ? dirty : filled(f.city_id, f.name_ar);
   const [errors, setErrors] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -710,9 +732,10 @@ function DistrictForm({ district, cities, onClose, onDone }) {
           <input name="delivery_price" type="number" min="0" step="any" value={f.delivery_price} onChange={set('delivery_price')} />
         </Field>
         <div className="btn-row">
-          <button className="btn primary" disabled={busy}>
+          <button className="btn primary" disabled={busy || !canSave}>
             {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ', 'Save')}
           </button>
+          {district && dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
         </div>
       </form>
@@ -801,11 +824,16 @@ function PricesTab() {
 
 function PriceForm({ price, cities, onClose, onDone }) {
   const { tr, locName } = useLang();
-  const [f, setF] = useState({
+  const [initialForm] = useState(() => ({
     source_city_id: price?.source_city_id || '',
     destination_city_id: price?.destination_city_id || '',
     price_per_kg: price?.price_per_kg ?? '',
-  });
+  }));
+  const [f, setF] = useState(initialForm);
+  // Grey until ready: edit = something changed; create = both
+  // cities and the per-kg price filled.
+  const dirty = changed(initialForm, f);
+  const canSave = price ? dirty : filled(f.source_city_id, f.destination_city_id, f.price_per_kg);
   const [errors, setErrors] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -842,9 +870,10 @@ function PriceForm({ price, cities, onClose, onDone }) {
           <input name="price_per_kg" type="number" min="0" step="any" value={f.price_per_kg} onChange={set('price_per_kg')} required />
         </Field>
         <div className="btn-row">
-          <button className="btn primary" disabled={busy}>
+          <button className="btn primary" disabled={busy || !canSave}>
             {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ', 'Save')}
           </button>
+          {price && dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
         </div>
       </form>
@@ -852,9 +881,14 @@ function PriceForm({ price, cities, onClose, onDone }) {
   );
 }
 
-function SimpleForm({ title, fields, onClose, onSubmit }) {
+function SimpleForm({ title, fields, isEdit = false, onClose, onSubmit }) {
   const { tr } = useLang();
-  const [values, setValues] = useState(() => Object.fromEntries(fields.map((f) => [f.name, f.value])));
+  const [initialValues] = useState(() => Object.fromEntries(fields.map((f) => [f.name, f.value])));
+  const [values, setValues] = useState(initialValues);
+  // Grey until ready: edit = something changed; create = every
+  // non-optional field filled.
+  const dirty = changed(initialValues, values);
+  const canSave = isEdit ? dirty : filled(...fields.filter((f) => !f.optional).map((f) => values[f.name]));
   const [errors, setErrors] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -878,9 +912,10 @@ function SimpleForm({ title, fields, onClose, onSubmit }) {
           </Field>
         ))}
         <div className="btn-row">
-          <button className="btn primary" disabled={busy}>
+          <button className="btn primary" disabled={busy || !canSave}>
             {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ', 'Save')}
           </button>
+          {isEdit && dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
         </div>
       </form>

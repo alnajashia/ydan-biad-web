@@ -91,7 +91,7 @@ export function ForgotPasswordForm({ onBack }) {
         <PasswordInput name="new_password_confirmation" value={confirm} onChange={(e) => setConfirm(e.target.value)}
           autoComplete="new-password" required />
       </Field>
-      <button type="submit" className="btn primary w-100 py-2 mt-1" disabled={busy}>
+      <button type="submit" className="btn primary w-100 py-2 mt-1" disabled={busy || !code.trim() || !password || !confirm}>
         {busy ? 'جارٍ الحفظ…' : 'تغيير كلمة المرور'}
       </button>
       <button type="button" className="btn w-100 mt-2" onClick={onBack}>العودة لتسجيل الدخول</button>
@@ -149,7 +149,7 @@ export function ChangePasswordForm() {
         <PasswordInput name="new_password_confirmation" value={confirm} onChange={(e) => setConfirm(e.target.value)}
           autoComplete="new-password" required />
       </Field>
-      <button type="submit" className="btn primary" disabled={busy}>
+      <button type="submit" className="btn primary" disabled={busy || !current || !password || !confirm}>
         {busy ? 'جارٍ الحفظ…' : 'تغيير كلمة المرور'}
       </button>
     </form>

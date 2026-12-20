@@ -8,6 +8,7 @@ import { DatePicker, IdentityUpload, PasswordInput } from '../components/fields'
 import { useLang } from '../i18n/LanguageContext';
 import { GENDERS, IDENTITY_TYPES, ROLES, USER_STATUSES, fmtDate, fmtDateTime, label, statusBadgeClass } from '../utils/labels';
 import { UserPermissionsModal } from './UserPermissions';
+import { changed, filled } from '../utils/formState';
 
 function addressBody(a) {
   return {
@@ -364,6 +365,11 @@ function CreateUserModal({ cities, onClose, onDone }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  // Grey until every required field is filled, identity photos
+  // included (the submit handler requires both). Role, status and
+  // identity type have defaults; the customer address is optional.
+  const canSave = filled(form.full_name, form.phone, form.password, form.password_confirmation,
+    form.gender, form.identity_number, form.identity_expiry_date) && !!front && !!back;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -450,7 +456,7 @@ function CreateUserModal({ cities, onClose, onDone }) {
           )}
         </div>
         <div className="btn-row" style={{ marginTop: 8 }}>
-          <button className="btn primary" disabled={busy}>
+          <button className="btn primary" disabled={busy || !canSave}>
             {busy ? tr('جارٍ الإنشاء…', 'Creating…') : tr('إنشاء المستخدم', 'Create User')}
           </button>
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
@@ -463,23 +469,29 @@ function CreateUserModal({ cities, onClose, onDone }) {
 /* ------------------------------ Edit ------------------------------ */
 export function EditUserModal({ user, cities, onClose, onDone }) {
   const { lang, tr } = useLang();
-  const [form, setForm] = useState({
+  const [initialForm] = useState(() => ({
     full_name: user.full_name || '', phone: user.phone || '', password: '',
     gender: user.gender || 'male', status: user.status || 'active', role: user.role || 'customer',
     identity_type: user.identity_type || 'national_id', identity_number: user.identity_number || '',
     identity_expiry_date: user.identity_expiry_date || '',
-  });
-  const [address, setAddress] = useState({
+  }));
+  const [form, setForm] = useState(initialForm);
+  const [initialAddress] = useState(() => ({
     city_id: user.customer?.city_id || '',
     district_id: user.customer?.district_id || '',
     residence_address: user.customer?.current_address || '',
-  });
+  }));
+  const [address, setAddress] = useState(initialAddress);
   const [front, setFront] = useState(null);
   const [back, setBack] = useState(null);
   const [errors, setErrors] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  // Grey until something differs from the opened values — account
+  // fields, customer address, a new password, or a replacement
+  // identity photo.
+  const dirty = changed(initialForm, form) || changed(initialAddress, address) || !!front || !!back;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -555,9 +567,10 @@ export function EditUserModal({ user, cities, onClose, onDone }) {
           )}
         </div>
         <div className="btn-row" style={{ marginTop: 8 }}>
-          <button className="btn primary" disabled={busy}>
+          <button className="btn primary" disabled={busy || !dirty}>
             {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ التعديلات', 'Save Changes')}
           </button>
+          {dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
         </div>
       </form>

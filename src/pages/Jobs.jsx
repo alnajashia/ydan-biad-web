@@ -4,6 +4,7 @@ import { jobsApi } from '../api/endpoints';
 import { Empty, ErrorBox, Field, Modal, Spinner } from '../components/ui';
 import { useLang } from '../i18n/LanguageContext';
 import { JobPermissionsModal } from './UserPermissions';
+import { filled } from '../utils/formState';
 
 export default function Jobs() {
   const { tr } = useLang();
@@ -112,7 +113,11 @@ export default function Jobs() {
 function JobFormModal({ job, onClose, onDone }) {
   const { tr } = useLang();
   const isEdit = !!job;
-  const [name, setName] = useState(job?.name || '');
+  const [initialName] = useState(job?.name || '');
+  const [name, setName] = useState(initialName);
+  // Grey until ready: edit = name changed; create = name filled.
+  const dirty = name !== initialName;
+  const canSave = isEdit ? dirty : filled(name);
   const [errors, setErrors] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -146,9 +151,10 @@ function JobFormModal({ job, onClose, onDone }) {
           <input name="name" value={name} onChange={(e) => setName(e.target.value)} required />
         </Field>
         <div className="btn-row">
-          <button className="btn primary" disabled={busy}>
+          <button className="btn primary" disabled={busy || !canSave}>
             {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ', 'Save')}
           </button>
+          {isEdit && dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
         </div>
       </form>

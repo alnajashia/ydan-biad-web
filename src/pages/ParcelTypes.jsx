@@ -4,6 +4,7 @@ import { parcelTypesApi, parcelTypeRequestsApi } from '../api/endpoints';
 import { Empty, ErrorBox, Field, Modal, Pagination, Select, Spinner, optionsFrom } from '../components/ui';
 import { useLang } from '../i18n/LanguageContext';
 import { PARCEL_TYPE_REQUEST_STATUSES, fmtDateTime, label, statusBadgeClass } from '../utils/labels';
+import { changed, filled } from '../utils/formState';
 
 // Parcel types catalog (add / edit / delete) plus customer requests
 // for new types: approving a request inserts it into the catalog
@@ -145,11 +146,16 @@ export default function ParcelTypes() {
 
 function ParcelTypeForm({ type, onClose, onDone }) {
   const { tr } = useLang();
-  const [f, setF] = useState({
+  const [initialForm] = useState(() => ({
     name_ar: type?.name_ar || '',
     name_en: type?.name_en || '',
     code: type?.code || '',
-  });
+  }));
+  const [f, setF] = useState(initialForm);
+  // Grey until ready: edit = something changed; create = Arabic
+  // name filled (English name and code are optional).
+  const dirty = changed(initialForm, f);
+  const canSave = type ? dirty : filled(f.name_ar);
   const [errors, setErrors] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -194,7 +200,8 @@ function ParcelTypeForm({ type, onClose, onDone }) {
           <input name="code" value={f.code} onChange={set('code')} dir="ltr" style={{ textAlign: 'left' }} />
         </Field>
         <div className="btn-row">
-          <button className="btn primary" disabled={busy}>{busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ', 'Save')}</button>
+          <button className="btn primary" disabled={busy || !canSave}>{busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ', 'Save')}</button>
+          {type && dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
         </div>
       </form>

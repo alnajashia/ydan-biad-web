@@ -14,6 +14,9 @@ const DEFAULT_DAY = { is_open: true, open_time: '08:00', close_time: '16:00' };
 export default function WorkingDays() {
   const { branch, branchId, branchName } = useMyBranch();
   const [days, setDays] = useState(null);
+  // Last saved snapshot per weekday: a day's save button stays grey
+  // until that day differs from it, and returns to grey after saving.
+  const [savedDays, setSavedDays] = useState(null);
   const [errors, setErrors] = useState({});
   const [notice, setNotice] = useState(null);
   const [actionError, setActionError] = useState(null);
@@ -32,6 +35,7 @@ export default function WorkingDays() {
         };
       });
       setDays(map);
+      setSavedDays(map);
     }
   }, [list.data]);
 
@@ -54,6 +58,7 @@ export default function WorkingDays() {
         open_time: d.is_open ? d.open_time : null,
         close_time: d.is_open ? d.close_time : null,
       });
+      setSavedDays((prev) => ({ ...prev, [weekday]: { ...d } }));
       setNotice(`تم حفظ يوم ${WEEKDAYS[weekday]}`);
       list.reload();
     } catch (err) {
@@ -84,6 +89,10 @@ export default function WorkingDays() {
               <tbody>
                 {[0, 1, 2, 3, 4, 5, 6].map((w) => {
                   const d = days[w] || DEFAULT_DAY;
+                  const saved = savedDays?.[w] || DEFAULT_DAY;
+                  const dirty = d.is_open !== saved.is_open
+                    || d.open_time !== saved.open_time
+                    || d.close_time !== saved.close_time;
                   const errs = errors[w];
                   return (
                     <tr key={w}>
@@ -108,9 +117,10 @@ export default function WorkingDays() {
                         />
                       </td>
                       <td>
-                        <button className="btn small primary" disabled={saving !== null} onClick={() => save(w)}>
+                        <button className="btn small primary" disabled={saving !== null || !dirty} onClick={() => save(w)}>
                           {saving === w ? 'جارٍ الحفظ…' : 'حفظ'}
                         </button>
+                        {dirty && <span className="badge" style={{ marginInlineStart: 6 }}>تعديلات غير محفوظة</span>}
                         {errs && (
                           <div className="err" style={{ color: 'var(--danger)', fontSize: 12 }}>
                             {Object.values(errs).flat().join(' ')}

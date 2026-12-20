@@ -4,6 +4,7 @@ import { fleetApi } from '../api/endpoints';
 import { Empty, ErrorBox, Field, Modal, Select, Spinner, optionsFrom, optionsFromList } from '../components/ui';
 import { useLang } from '../i18n/LanguageContext';
 import { USER_STATUSES, VEHICLE_STATUSES, VEHICLE_TYPES, fmtNum, label } from '../utils/labels';
+import { changed, filled } from '../utils/formState';
 
 export default function Fleet() {
   const { tr } = useLang();
@@ -119,14 +120,15 @@ function VehiclesTab() {
 
 function VehicleForm({ vehicle, drivers, onClose, onDone }) {
   const { lang, tr } = useLang();
-  const [f, setF] = useState({
+  const [initialForm] = useState(() => ({
     user_id: vehicle?.user_id || '',
     type: vehicle?.type || 'truck',
     model: vehicle?.model || '',
     plate_number: vehicle?.plate_number || '',
     status: vehicle?.status || 'active',
     max_load_kg: vehicle?.max_load_kg ?? '',
-  });
+  }));
+  const [f, setF] = useState(initialForm);
   const [errors, setErrors] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -158,6 +160,13 @@ function VehicleForm({ vehicle, drivers, onClose, onDone }) {
       setTypeError(err.errors?.name_ar?.[0] || err.message || tr('تعذر إضافة النوع', 'Could not add the type'));
     } finally { setAddingBusy(false); }
   };
+
+  // Grey until ready: edit = something changed (adding a vehicle
+  // type and selecting it counts); create = required fields filled.
+  const dirty = changed(initialForm, f);
+  const canSave = vehicle
+    ? dirty
+    : filled(f.user_id, f.type, f.status, f.model, f.plate_number, f.max_load_kg);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -245,9 +254,10 @@ function VehicleForm({ vehicle, drivers, onClose, onDone }) {
           </div>
         )}
         <div className="btn-row">
-          <button className="btn primary" disabled={busy}>
+          <button className="btn primary" disabled={busy || !canSave}>
             {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ', 'Save')}
           </button>
+          {vehicle && dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
         </div>
       </form>
