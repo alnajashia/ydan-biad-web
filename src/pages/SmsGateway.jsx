@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { smsGatewayApi } from '../api/endpoints';
 import { clearApiCache } from '../api/client';
 import { useLang } from '../i18n/LanguageContext';
@@ -86,8 +86,12 @@ export default function SmsGateway() {
   const [testBody, setTestBody] = useState('');
   const [sendingTest, setSendingTest] = useState(false);
 
-  const applySettings = useCallback((s) => {
+  const liveRevisionRef = useRef(null);
+  const liveBusyRef = useRef(false);
+
+  const applySettings = useCallback((s, updateForm = true) => {
     setSettings(s);
+    if (!updateForm) return;
     setForm({
       enabled: Boolean(s.enabled),
       preferred_sim_slot: s.preferred_sim_slot ?? '',
@@ -97,30 +101,78 @@ export default function SmsGateway() {
     });
   }, []);
 
-  const loadAll = useCallback(async (force = false) => {
+  const loadAll = useCallback(async (force = false, silent = false) => {
     if (force) clearApiCache();
-    setLoading(true);
-    setError(null);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const [cfgRes, msgRes] = await Promise.all([
-        smsGatewayApi.settings(),
-        smsGatewayApi.messages({ status: statusFilter || undefined, page, per_page: 20 }),
+        smsGatewayApi.settings(silent ? { noCache: true } : {}),
+        smsGatewayApi.messages(
+          { status: statusFilter || undefined, page, per_page: 20 },
+          silent ? { noCache: true } : {},
+        ),
       ]);
-      applySettings(cfgRes.settings);
+      // Silent live refreshes must never overwrite settings the admin
+      // is currently editing in the form.
+      applySettings(cfgRes.settings, !silent);
       setStats(cfgRes.stats || {});
       setMessages(msgRes.data || []);
       setMeta(msgRes.meta || null);
     } catch (err) {
-      setError(err?.message
-        ? err
-        : new Error(tr('تعذر تحميل صفحة الرسائل، حاول مرة أخرى.', 'Could not load the messages page, please try again.')));
+      if (!silent) {
+        setError(err?.message
+          ? err
+          : new Error(tr('تعذر تحميل صفحة الرسائل، حاول مرة أخرى.', 'Could not load the messages page, please try again.')));
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter, page, lang, applySettings]);
 
   useEffect(() => { loadAll(false); }, [loadAll]);
+
+  // Near-real-time updates without a separate WebSocket server:
+  // poll a tiny revision probe every 2 seconds while the page is
+  // visible, and reload the log/stats silently only on change.
+  // This makes queued -> sending -> sent appear on its own.
+  useEffect(() => {
+    let cancelled = false;
+
+    const checkLive = async () => {
+      if (cancelled || liveBusyRef.current || document.hidden) return;
+      liveBusyRef.current = true;
+      try {
+        const live = await smsGatewayApi.live();
+        if (cancelled || !live?.revision) return;
+        if (liveRevisionRef.current === null) {
+          liveRevisionRef.current = live.revision;
+          return;
+        }
+        if (live.revision !== liveRevisionRef.current) {
+          liveRevisionRef.current = live.revision;
+          await loadAll(false, true);
+        }
+      } catch {
+        // Keep the last shown state; the next tick retries quietly.
+      } finally {
+        liveBusyRef.current = false;
+      }
+    };
+
+    checkLive();
+    const timer = window.setInterval(checkLive, 2000);
+    const onVisible = () => { if (!document.hidden) checkLive(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [loadAll]);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -388,6 +440,8 @@ export default function SmsGateway() {
             </button>
           )}
           <span className="hint" role="status">
+            {tr('يُحدّث تلقائياً كل ثانيتين', 'Updates automatically every 2 seconds')}
+            {meta ? ' · ' : ''}
             {meta
               ? tr(`النتائج: ${messages.length} من ${meta.total} رسالة`, `Results: ${messages.length} of ${meta.total} messages`)
               : ''}

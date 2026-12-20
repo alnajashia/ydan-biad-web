@@ -200,9 +200,10 @@ export const referenceApi = {
 
 // ---------- admin: Android SMS Gateway ("يد بيد SMS Sender") ----------
 export const smsGatewayApi = {
-  settings: () => api('/admin/sms-gateway/settings'),
+  settings: (options = {}) => api('/admin/sms-gateway/settings', options),
+  live: () => api('/admin/sms-gateway/live', { noCache: true }),
   updateSettings: (body) => api('/admin/sms-gateway/settings', { method: 'PATCH', body }),
-  messages: (params = {}) => api(`/admin/sms-gateway/messages${qs(params)}`),
+  messages: (params = {}, options = {}) => api(`/admin/sms-gateway/messages${qs(params)}`, options),
   sendTest: (body) => api('/admin/sms-gateway/test', { method: 'POST', body }),
   retry: (id) => api(`/admin/sms-gateway/messages/${id}/retry`, { method: 'POST' }),
 };
