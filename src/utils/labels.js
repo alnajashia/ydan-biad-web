@@ -46,36 +46,48 @@ export const BRANCH_STATUSES = {
 // where each scope is one of all|branch|warehouse|district|city.
 // `ar`/`en` are the short labels; `arDesc`/`enDesc` explain the scope.
 export const SHIPMENT_PERMISSION_ACTIONS = {
-  view: { ar: 'عرض', en: 'View' },
-  create: { ar: 'إضافة', en: 'Create' },
-  edit: { ar: 'تعديل', en: 'Edit' },
-  delete: { ar: 'حذف', en: 'Delete' },
+  view: {
+    ar: 'عرض', en: 'View',
+    arDesc: 'رؤية الشحنات وفتح تفاصيلها', enDesc: 'See shipments and open their details',
+  },
+  create: {
+    ar: 'إضافة', en: 'Create',
+    arDesc: 'إنشاء شحنة جديدة', enDesc: 'Create a new shipment',
+  },
+  edit: {
+    ar: 'تعديل', en: 'Edit',
+    arDesc: 'تغيير بيانات شحنة موجودة', enDesc: 'Change an existing shipment',
+  },
+  delete: {
+    ar: 'حذف', en: 'Delete',
+    arDesc: 'حذف شحنة نهائياً', enDesc: 'Permanently delete a shipment',
+  },
 };
 
 export const SHIPMENT_PERMISSION_SCOPES = {
   all: {
     ar: 'كل الشحنات', en: 'All Shipments',
-    arDesc: 'كل الشحنات في النظام كله، أياً كان فرعها أو مدينتها',
+    arDesc: 'كل الشحنات في النظام كله، أياً كان فرعها أو مدينتها — اختيارها يغني عن بقية المجموعات في نفس الصف',
     enDesc: 'Every shipment in the whole system, whatever its branch or city',
   },
   branch: {
     ar: 'شحنات الفرع', en: 'Branch Shipments',
-    arDesc: 'شحنات هذا الفرع المرسلة منه والمستلمة إليه',
+    arDesc: 'الشحنات المرسلة من هذا الفرع أو القادمة إليه — وهي الاختيار المعتاد لمعظم الفروع',
     enDesc: 'Shipments sent from and received by this branch',
   },
   warehouse: {
     ar: 'مخزن الفرع', en: 'Branch Warehouse',
-    arDesc: 'الشحنات الموجودة حالياً في مخزن هذا الفرع فقط',
+    arDesc: 'الشحنات الموجودة الآن فعلياً داخل مخزن هذا الفرع فقط، لا كل شحنات الفرع',
     enDesc: 'Only shipments currently in this branch\'s warehouse',
   },
   district: {
     ar: 'شحنات المديرية', en: 'District Shipments',
-    arDesc: 'شحنات المديرية التي يقع فيها الفرع',
+    arDesc: 'كل شحنات المديرية التي يقع فيها هذا الفرع، بما فيها شحنات فروع أخرى في نفس المديرية',
     enDesc: 'Shipments of the district this branch is in',
   },
   city: {
     ar: 'شحنات المدينة', en: 'City Shipments',
-    arDesc: 'شحنات المدينة التي يقع فيها الفرع',
+    arDesc: 'كل شحنات المدينة التي يقع فيها هذا الفرع، بما فيها شحنات فروع أخرى في نفس المدينة',
     enDesc: 'Shipments of the city this branch is in',
   },
 };
@@ -122,6 +134,12 @@ export function shipmentPermissionSummary(permissions, lang, action = 'view') {
   const scopes = normalizeShipmentPermissions(permissions)[action] || [];
   if (scopes.length === 0) return currentLang(lang) === 'en' ? 'None' : 'لا شيء';
   return scopes.map((scope) => label(SHIPMENT_PERMISSION_SCOPES, scope, lang)).join(' + ');
+}
+
+export function actionDescription(action, lang) {
+  const entry = SHIPMENT_PERMISSION_ACTIONS[action];
+  if (!entry) return String(action);
+  return currentLang(lang) === 'en' ? entry.enDesc : entry.arDesc;
 }
 
 export function scopeDescription(scope, lang) {

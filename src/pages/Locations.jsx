@@ -7,7 +7,7 @@ import MapPicker from '../components/MapPicker';
 import {
   BRANCH_STATUSES, DEFAULT_SHIPMENT_PERMISSIONS, SHIPMENT_PERMISSION_ACTIONS,
   SHIPMENT_PERMISSION_SCOPES, fmtMoney, label, normalizeShipmentPermissions,
-  scopeDescription, shipmentPermissionSummary, shipmentPermissionsEqual,
+  actionDescription, scopeDescription, shipmentPermissionSummary, shipmentPermissionsEqual,
   statusBadgeClass,
 } from '../utils/labels';
 import { changed, filled } from '../utils/formState';
@@ -127,14 +127,23 @@ function ShipmentPermissionsMatrix({ value, onChange }) {
   };
   return (
     <div>
+      <p className="perm-explain">
+        {tr('هذه الصلاحيات تحدد أيّ شحنات يستطيع موظفو هذا الفرع التعامل معها. كل صف في الجدول إجراء واحد (عرض، إضافة، تعديل، حذف)، وكل عمود مجموعة شحنات. ضع علامة في الخانة التي تريد السماح بها.',
+          'These permissions decide which shipments this branch staff can work with. Each row is one action (view, create, edit, delete) and each column is a group of shipments. Tick the boxes you want to allow.')}
+      </p>
+      <p className="perm-explain">
+        {tr('يمكنك اختيار أكثر من مجموعة في الصف نفسه، فتُجمع معاً. مثال: إذا اخترت في صف «عرض» مجموعتي «شحنات الفرع» و«مخزن الفرع»، سيرى موظفو الفرع شحنات فرعهم والشحنات الموجودة في مخزنهم معاً. وإذا تركت صفاً بلا أي علامة، فلن يستطيع موظفو الفرع تنفيذ ذلك الإجراء أبداً.',
+          'You can pick more than one group in the same row and they combine. Example: ticking "Branch Shipments" and "Branch Warehouse" in the View row lets staff see both their branch shipments and the shipments in their warehouse. A row with no tick means staff can never do that action.')}
+      </p>
       <div className="table-wrap">
         <table className="tbl perm-matrix">
           <thead>
             <tr>
-              <th>{tr('الإجراء', 'Action')}</th>
+              <th>{tr('الإجراء — ماذا يستطيع موظفو الفرع أن يفعلوا؟', 'Action — what can branch staff do?')}</th>
               {Object.entries(SHIPMENT_PERMISSION_SCOPES).map(([scope, entry]) => (
-                <th key={scope} title={scopeDescription(scope, lang)}>
-                  {lang === 'en' ? entry.en : entry.ar}
+                <th key={scope}>
+                  <span className="perm-scope-name">{lang === 'en' ? entry.en : entry.ar}</span>
+                  <span className="perm-scope-desc">{scopeDescription(scope, lang)}</span>
                 </th>
               ))}
             </tr>
@@ -144,7 +153,10 @@ function ShipmentPermissionsMatrix({ value, onChange }) {
               const allChecked = permissions[action].includes('all');
               return (
                 <tr key={action}>
-                  <td><strong>{lang === 'en' ? entry.en : entry.ar}</strong></td>
+                  <td>
+                    <strong>{lang === 'en' ? entry.en : entry.ar}</strong>
+                    <span className="perm-action-desc">{actionDescription(action, lang)}</span>
+                  </td>
                   {Object.keys(SHIPMENT_PERMISSION_SCOPES).map((scope) => {
                     const disabled = scope !== 'all' && allChecked;
                     return (
@@ -167,17 +179,22 @@ function ShipmentPermissionsMatrix({ value, onChange }) {
         </table>
       </div>
       <div className="hint" style={{ marginTop: 8 }}>
-        {tr('اختيار «كل الشحنات» في أي صف يلغي بقية النطاقات في ذلك الصف ويعطّلها.',
-          'Choosing "All Shipments" in a row clears and disables the other scopes in that row.')}
+        {tr('اختيار «كل الشحنات» في أي صف يلغي بقية المجموعات في ذلك الصف ويعطّلها، لأنها تشملها كلها. وإذا لم تكن متأكداً، اترك الاختيار المعتاد: «شحنات الفرع» في كل الصفوف.',
+          'Choosing "All Shipments" in a row clears and disables the other groups in that row, because it already includes them all. If unsure, keep the usual choice: "Branch Shipments" in every row.')}
       </div>
-      <ul className="perm-scope-notes">
-        {Object.entries(SHIPMENT_PERMISSION_SCOPES).map(([scope, entry]) => (
-          <li key={scope}>
-            <strong>{lang === 'en' ? entry.en : entry.ar}:</strong>{' '}
-            {scopeDescription(scope, lang)}
-          </li>
-        ))}
-      </ul>
+      <div className="perm-summary" role="status">
+        <strong>{tr('النتيجة باختيارك الحالي:', 'Result of your current choice:')}</strong>
+        <ul>
+          {Object.entries(SHIPMENT_PERMISSION_ACTIONS).map(([action, entry]) => (
+            <li key={action}>
+              {lang === 'en' ? entry.en : entry.ar}:{' '}
+              {permissions[action].length === 0
+                ? tr('لا شيء — لا يستطيع موظفو الفرع تنفيذ هذا الإجراء', 'None — branch staff cannot do this action')
+                : shipmentPermissionSummary(permissions, lang, action)}
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }
@@ -481,7 +498,7 @@ function BranchForm({ branch, cities, employees, empName, onClose, onDone }) {
           </Field>
         </div>
         <Field
-          label={tr('صلاحيات الشحنات', 'Shipment Permissions')}
+          label={tr('صلاحيات الشحنات — ما الشحنات التي يستطيع موظفو هذا الفرع عرضها وإضافتها وتعديلها وحذفها؟', 'Shipment Permissions — which shipments can this branch staff view, create, edit, and delete?')}
           name="shipment_permissions"
           errors={errors}
         >

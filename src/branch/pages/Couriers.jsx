@@ -121,7 +121,7 @@ export default function Couriers() {
 
       {!couriersLoading && couriers.length === 0 && (
         <div className="alert info ui-cta-banner">
-          <span>لا يوجد موصلون مسجلون بعد — أضف موصّلاً أولاً من صفحة الموظفين، ثم عد للإسناد.</span>
+          <span>لا يوجد موصلون في فرعك بعد — أضف موظفاً بوظيفة «موصل» من صفحة الموظفين، وسيظهر هنا مباشرة للإسناد.</span>
           <a className="btn small primary" href="#/branch/employees">إضافة موصّل من الموظفين</a>
         </div>
       )}

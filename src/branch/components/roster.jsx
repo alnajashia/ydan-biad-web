@@ -62,7 +62,7 @@ export function CourierSelect({ name = 'user_id', value, onChange, errors, label
       label={label} name={name} errors={errors} hint={hint}
       loading={loading} error={error} reload={reload}
       isEmpty={couriers.length === 0}
-      emptyText="لا يوجد موصلون مسجلون بعد — أضف موصّلاً أولاً من صفحة الموظفين، ثم عد للإسناد."
+      emptyText="لا يوجد موصلون في فرعك بعد — أضف موظفاً بوظيفة «موصل» من صفحة الموظفين، وسيظهر هنا مباشرة للإسناد."
     >
       <Select
         name={name} value={value} onChange={onChange}
@@ -85,7 +85,7 @@ export function DriverSelect({ name = 'driver_user_id', value, onChange, errors,
       label="السائق" name={name} errors={errors}
       loading={loading} error={error} reload={reload}
       isEmpty={options.length === 0}
-      emptyText="لا يوجد سائقون مسجلون بعد — أضف سائقاً أولاً من صفحة الموظفين، ثم أنشئ الرحلة."
+      emptyText="لا يوجد سائقون في فرعك بعد — أضف موظفاً بوظيفة «سائق» من صفحة الموظفين، وسيظهر هنا مباشرة."
     >
       <Select name={name} value={value} onChange={onChange} placeholder="اختر السائق…" options={options} />
     </RosterField>
