@@ -329,8 +329,10 @@ textarea {
 .fy-mobile-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.45);
-  backdrop-filter: blur(2px);
+  /* No dimming/blur: the page stays its normal colour so the selected
+     white nav item reads as connected to the page, like on desktop.
+     The layer only catches the tap that closes the menu. */
+  background: transparent;
   z-index: 1035;
 }
 
@@ -342,6 +344,12 @@ textarea {
 
   .sidebar.mobile-open {
     transform: translateX(0);
+    box-shadow: -12px 0 32px rgba(15, 23, 42, 0.18);
+  }
+
+  /* Selected item flush with the page edge, same as desktop */
+  .sidebar nav {
+    padding-left: 0;
   }
 
   .main,

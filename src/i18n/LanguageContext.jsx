@@ -14,7 +14,6 @@ const TRANSLATIONS = {
     lightMode: 'الوضع الفاتح',
     fullscreen: 'ملء الشاشة',
     notifications: 'الإشعارات',
-      smsGateway: 'رسائل الهاتف النصية',
     logout: 'تسجيل الخروج',
     switchLangTitle: 'Switch to English',
     switchLangBadge: 'EN',
@@ -38,6 +37,7 @@ const TRANSLATIONS = {
       parcelTypes: 'أنواع الطرود',
       schedules: 'العطل وأيام العمل',
       notifications: 'الإشعارات',
+      smsGateway: 'رسائل الهاتف النصية',
     },
     common: {
       loading: 'جارٍ التحميل…',
@@ -115,7 +115,6 @@ const TRANSLATIONS = {
     lightMode: 'Light Mode',
     fullscreen: 'Fullscreen',
     notifications: 'Notifications',
-      smsGateway: 'Text Messages',
     logout: 'Log out',
     switchLangTitle: 'التبديل إلى العربية',
     switchLangBadge: 'ع',
@@ -139,6 +138,7 @@ const TRANSLATIONS = {
       parcelTypes: 'Parcel Types',
       schedules: 'Holidays & Schedules',
       notifications: 'Notifications',
+      smsGateway: 'Text Messages',
     },
     common: {
       loading: 'Loading…',
