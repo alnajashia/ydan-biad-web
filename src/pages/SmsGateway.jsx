@@ -66,12 +66,12 @@ export default function SmsGateway() {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [retryingId, setRetryingId] = useState(null);
-  const [togglingBlock, setTogglingBlock] = useState(false);
 
   const [settings, setSettings] = useState(null);
   const [stats, setStats] = useState({ queued: 0, sending: 0, sent: 0, failed: 0, sent_today: 0 });
   const [form, setForm] = useState({
     enabled: true,
+    connection_blocked: false,
     preferred_sim_slot: 1,
     lock_sim_selection: false,
     poll_interval_seconds: 5,
@@ -96,6 +96,7 @@ export default function SmsGateway() {
     if (!updateForm) return;
     const nextForm = {
       enabled: Boolean(s.enabled),
+      connection_blocked: Boolean(s.connection_blocked),
       preferred_sim_slot: s.preferred_sim_slot ?? '',
       lock_sim_selection: Boolean(s.lock_sim_selection),
       poll_interval_seconds: s.poll_interval_seconds ?? 5,
@@ -180,6 +181,7 @@ export default function SmsGateway() {
 
   const settingsDirty = savedForm !== null && (
     form.enabled !== savedForm.enabled
+    || form.connection_blocked !== savedForm.connection_blocked
     || String(form.preferred_sim_slot) !== String(savedForm.preferred_sim_slot)
     || form.lock_sim_selection !== savedForm.lock_sim_selection
     || Number(form.poll_interval_seconds) !== Number(savedForm.poll_interval_seconds)
@@ -189,12 +191,22 @@ export default function SmsGateway() {
   const handleSave = async (e) => {
     e.preventDefault();
     if (saving || !settingsDirty) return;
+    // Total stop is drastic, so confirm it at save time (the switch
+    // itself only edits the form, like every other setting here).
+    const blockChanged = savedForm && form.connection_blocked !== savedForm.connection_blocked;
+    if (blockChanged) {
+      const confirmed = window.confirm(form.connection_blocked
+        ? tr('سيُمنع تطبيق الرسائل من الاتصال بالنظام نهائياً ولن تخرج أي رسالة. هل أنت متأكد؟', 'The messages app will be completely blocked from connecting and no message will go out. Are you sure?')
+        : tr('سيُسمح لتطبيق الرسائل بالاتصال بالنظام من جديد. هل أنت متأكد؟', 'The messages app will be allowed to connect again. Are you sure?'));
+      if (!confirmed) return;
+    }
     setSaving(true);
     setError(null);
     setNotice(null);
     try {
       const res = await smsGatewayApi.updateSettings({
         enabled: form.enabled,
+        connection_blocked: form.connection_blocked,
         preferred_sim_slot: form.preferred_sim_slot === '' ? null : Number(form.preferred_sim_slot),
         lock_sim_selection: form.lock_sim_selection,
         poll_interval_seconds: Number(form.poll_interval_seconds),
@@ -202,38 +214,15 @@ export default function SmsGateway() {
       });
       applySettings(res.settings);
       setStats(res.stats || {});
-      setNotice(tr('تم حفظ الإعدادات، وسيعمل بها هاتف الإرسال مباشرة.', 'Settings saved; the sending phone will use them right away.'));
+      setNotice(blockChanged && form.connection_blocked
+        ? tr('تم حفظ الإعدادات وإيقاف الاتصال بالتطبيق نهائياً. لن يستطيع الاتصال أو إرسال أي رسالة حتى تسمح له من جديد.', 'Settings saved and the app connection is fully stopped. It cannot connect or send any message until you allow it again.')
+        : blockChanged
+          ? tr('تم حفظ الإعدادات والسماح للتطبيق بالاتصال من جديد. اضغط «بدء الإرسال» في الهاتف ليعمل.', 'Settings saved and the app may connect again. Tap “Start sending” on the phone to resume.')
+          : tr('تم حفظ الإعدادات، وسيعمل بها هاتف الإرسال مباشرة.', 'Settings saved; the sending phone will use them right away.'));
     } catch (err) {
       setError(err?.message ? err : new Error(tr('تعذر حفظ الإعدادات، حاول مرة أخرى.', 'Could not save the settings, please try again.')));
     } finally {
       setSaving(false);
-    }
-  };
-
-  // Total stop: unlike turning sending off (the phone still connects),
-  // blocking the connection makes the server refuse the app entirely —
-  // no connection, no messages, no heartbeat — until allowed again.
-  const handleToggleConnectionBlock = async () => {
-    if (togglingBlock || !settings) return;
-    const blocking = !settings.connection_blocked;
-    const confirmed = window.confirm(blocking
-      ? tr('سيُمنع تطبيق الرسائل من الاتصال بالنظام نهائياً ولن تخرج أي رسالة. هل أنت متأكد؟', 'The messages app will be completely blocked from connecting and no message will go out. Are you sure?')
-      : tr('سيُسمح لتطبيق الرسائل بالاتصال بالنظام من جديد. هل أنت متأكد؟', 'The messages app will be allowed to connect again. Are you sure?'));
-    if (!confirmed) return;
-    setTogglingBlock(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const res = await smsGatewayApi.updateSettings({ connection_blocked: blocking });
-      applySettings(res.settings);
-      setStats(res.stats || {});
-      setNotice(blocking
-        ? tr('تم إيقاف الاتصال بالتطبيق نهائياً. لن يستطيع الاتصال أو إرسال أي رسالة حتى تسمح له من جديد.', 'The app connection is fully stopped. It cannot connect or send any message until you allow it again.')
-        : tr('تم السماح للتطبيق بالاتصال من جديد. اضغط «بدء الإرسال» في الهاتف ليعمل.', 'The app may connect again. Tap “Start sending” on the phone to resume.'));
-    } catch (err) {
-      setError(err?.message ? err : new Error(tr('تعذر تغيير حالة الاتصال، حاول مرة أخرى.', 'Could not change the connection state, please try again.')));
-    } finally {
-      setTogglingBlock(false);
     }
   };
 
@@ -349,16 +338,15 @@ export default function SmsGateway() {
           <div style={{ marginBottom: 16 }}>
             <ModernSwitch
               id="sms-connection-blocked"
-              checked={Boolean(settings?.connection_blocked)}
-              onChange={handleToggleConnectionBlock}
+              checked={form.connection_blocked}
+              onChange={(v) => setForm((f) => ({ ...f, connection_blocked: v }))}
               label={tr('إيقاف الاتصال بالتطبيق نهائياً', 'Stop the app connection completely')}
               onText={tr('موقوف', 'Stopped')}
               offText={tr('مسموح', 'Allowed')}
-              hint={settings?.connection_blocked
-                ? tr('التطبيق ممنوع من الاتصال بالنظام كلياً، كأنه غير موجود. أطفئ هذا الخيار للسماح له من جديد.', 'The app is completely blocked from connecting, as if it did not exist. Turn this off to allow it again.')
-                : tr('عند تفعيله يُمنع التطبيق من الاتصال بالنظام نهائياً ولن تخرج أي رسالة، حتى تسمح له من جديد.', 'When on, the app is completely blocked from connecting and no message will go out, until you allow it again.')}
+              hint={form.connection_blocked
+                ? tr('عند الحفظ سيُمنع التطبيق من الاتصال بالنظام كلياً، كأنه غير موجود، ولن تخرج أي رسالة حتى تسمح له من جديد.', 'When you save, the app will be completely blocked from connecting, as if it did not exist, and no message will go out until you allow it again.')
+                : tr('التطبيق مسموح له بالاتصال بالنظام. فعّل هذا الخيار ثم احفظ الإعدادات لمنعه نهائياً.', 'The app is allowed to connect. Turn this on and save the settings to block it completely.')}
             />
-            {togglingBlock && <span className="hint">{tr('جارٍ التنفيذ…', 'Working…')}</span>}
           </div>
 
           <div style={{ marginBottom: 16 }}>
