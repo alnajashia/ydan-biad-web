@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { smsGatewayApi } from '../api/endpoints';
 import { clearApiCache } from '../api/client';
 import { useLang } from '../i18n/LanguageContext';
+import { fmtDateTime } from '../utils/labels';
 import { Empty, ErrorBox, Field, Modal, Pagination, Select, Spinner } from '../components/ui';
 
 // Plain-language page: the system writes text messages (verification
@@ -606,6 +607,7 @@ export default function SmsGateway() {
                   <th>{tr('سبب الرسالة', 'Reason')}</th>
                   <th>{tr('الجهاز', 'Device')}</th>
                   <th>{tr('الحالة', 'Status')}</th>
+                  <th>{tr('التاريخ والوقت', 'Date and time')}</th>
                   <th>{tr('الشريحة', 'Line')}</th>
                   <th>{tr('إجراءات', 'Actions')}</th>
                 </tr>
@@ -627,6 +629,7 @@ export default function SmsGateway() {
                       <td>{purposeLabel(m.purpose)}</td>
                       <td>{m.device_name || devices.find((d) => d.id === m.gateway_device_id)?.username || '—'}</td>
                       <td><span className={badge.cls}>{lang === 'en' ? badge.en : badge.ar}</span></td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(m.sent_at || m.created_at, lang)}</td>
                       <td>{m.sim_slot_used ? lineLabel(m.sim_slot_used) : '—'}</td>
                       <td>
                         {m.status === 'failed' && (
