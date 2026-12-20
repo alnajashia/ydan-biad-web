@@ -440,7 +440,7 @@ export default function SmsGateway() {
         </div>
       )}
 
-      <div className="ui-stat-grid">
+      <div className="ui-stat-grid sms-stat-grid">
         <div className="ui-stat">
           <span className="ui-stat-label">{tr('هاتف الإرسال', 'Sending phone')}</span>
           <span className="ui-stat-value ui-stat-value-sm">

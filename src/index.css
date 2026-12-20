@@ -1883,6 +1883,33 @@ table.tbl tr.clickable:hover { background: #fff7f2; }
   margin-bottom: 16px;
 }
 
+/* SMS summary cards: two per row on phones (their content is small),
+   all four in one row on wide screens. */
+.sms-stat-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sms-stat-grid .ui-stat {
+  min-width: 0;
+  padding: 12px;
+}
+
+.sms-stat-grid .ui-stat-note {
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 900px) {
+  .sms-stat-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .sms-stat-grid .ui-stat {
+    padding: 14px 16px;
+  }
+}
+
 .ui-stat {
   background-color: var(--fy-bg-card);
   border: 1px solid var(--fy-border-color);
