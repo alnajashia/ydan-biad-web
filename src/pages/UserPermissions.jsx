@@ -98,6 +98,16 @@ export function PermissionsModal({ title, subtitle, fetchOverrides, saveOverride
     return state[p.code] !== before;
   });
 
+  const grantCodes = (codes) => {
+    if (busy || !state) return;
+    setState((prev) => {
+      const next = { ...prev };
+      codes.forEach((code) => { next[code] = true; });
+      return next;
+    });
+  };
+  const allGranted = state && catalog.length > 0 && catalog.every((p) => state[p.code] === true);
+
   const save = async () => {
     if (busy) return;
     setBusy(true); setError(null);
@@ -123,11 +133,33 @@ export function PermissionsModal({ title, subtitle, fetchOverrides, saveOverride
       {!loading && !loadError && catalog.length === 0 && (
         <Empty text={tr('لا توجد صلاحيات معرفة بعد', 'No permissions defined yet')} />
       )}
+      {!loading && state && catalog.length > 0 && (
+        <div className="btn-row" style={{ marginTop: 8 }}>
+          <button
+            type="button"
+            className="btn small teal"
+            disabled={busy || allGranted}
+            onClick={() => grantCodes(catalog.map((p) => p.code))}
+          >
+            {tr('منح الكل لكل المجموعات', 'Grant All Groups')}
+          </button>
+        </div>
+      )}
       {!loading && state && groupCatalog(catalog, tr).map(([group, perms]) => (
         <div key={group} style={{ marginBottom: 16 }}>
-          <h4 className="mt-3 mb-2 fs-6 fw-bold">{group}</h4>
-          <div className="table-wrap">
-            <table className="tbl">
+          <div className="btn-row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+            <h4 className="mt-3 mb-2 fs-6 fw-bold">{group}</h4>
+            <button
+              type="button"
+              className="btn small teal"
+              disabled={busy || perms.every((p) => state[p.code] === true)}
+              onClick={() => grantCodes(perms.map((p) => p.code))}
+            >
+              {tr('منح الكل', 'Grant All')}
+            </button>
+          </div>
+          <div className="table-wrap perm-table-wrap">
+            <table className="tbl perm-table">
               <thead>
                 <tr>
                   <th>{tr('الصلاحية', 'Permission')}</th>
@@ -141,15 +173,15 @@ export function PermissionsModal({ title, subtitle, fetchOverrides, saveOverride
                   const eff = effective(p.code);
                   return (
                   <tr key={p.code}>
-                    <td>{permLabel(p, lang)}</td>
-                    <td>{defaultSet ? (defaultSet.has(p.code) ? tr('ممنوحة', 'Granted') : tr('ممنوعة', 'Denied')) : tr('حسب الدور', 'By Role')}</td>
-                    <td>
+                    <td className="perm-name">{permLabel(p, lang)}</td>
+                    <td data-label={defaultLabel}>{defaultSet ? (defaultSet.has(p.code) ? tr('ممنوحة', 'Granted') : tr('ممنوعة', 'Denied')) : tr('حسب الدور', 'By Role')}</td>
+                    <td data-label={tr('الحالة الفعلية', 'Effective')}>
                       {eff === null
                         ? <span className="badge">{tr('حسب الدور', 'By Role')}</span>
                         : <span className={`badge ${eff ? 'green' : 'red'}`}>{eff ? tr('ممنوحة', 'Granted') : tr('ممنوعة', 'Denied')}</span>}
                     </td>
-                    <td>
-                      <div className="btn-row" role="group" aria-label={permLabel(p, lang)}>
+                    <td data-label={tr('التخصيص', 'Override')}>
+                      <div className="btn-row perm-actions" role="group" aria-label={permLabel(p, lang)}>
                         <button type="button" className={`btn small${state[p.code] === null ? ' primary' : ''}`} onClick={() => setState((s) => ({ ...s, [p.code]: null }))}>
                           {tr('افتراضي', 'Default')}
                         </button>
@@ -259,7 +291,7 @@ export function RoleDefaultsSection() {
                     <tr key={`g-${group}`}><td colSpan={roles.length + 1}><strong>{group}</strong></td></tr>,
                     ...perms.map((p) => (
                       <tr key={p.code}>
-                        <td>{permLabel(p, lang)}</td>
+                        <td className="perm-name">{permLabel(p, lang)}</td>
                         {roles.map((r) => (
                           <td key={r} aria-label={`${label(ROLES, r, lang)}: ${defaults[r]?.has(p.code) ? tr('ممنوحة', 'Granted') : tr('ممنوعة', 'Denied')}`}>
                             {defaults[r]?.has(p.code) ? '✓' : '—'}

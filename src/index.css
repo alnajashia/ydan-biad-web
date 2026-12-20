@@ -2294,3 +2294,53 @@ a:focus-visible {
   .emp-modal .emp-grid-2 { grid-template-columns: 1fr; }
   .emp-modal .emp-footer { margin-inline: -18px; padding-inline: 18px; }
 }
+
+/* Permissions modal table — on phones each permission becomes a card
+   with its full name visible; the wide table used to push the name
+   column off-screen (RTL) with no visible scroll cue. */
+@media (max-width: 640px) {
+  .perm-table-wrap { overflow-x: visible; }
+  table.tbl.perm-table thead { display: none; }
+  table.tbl.perm-table,
+  table.tbl.perm-table tbody,
+  table.tbl.perm-table tr,
+  table.tbl.perm-table td { display: block; width: 100%; }
+  table.tbl.perm-table tr {
+    border: 1px solid var(--fy-border-color);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+  }
+  table.tbl.perm-table td {
+    border-bottom: none;
+    padding: 4px 0;
+    text-align: start;
+  }
+  table.tbl.perm-table td.perm-name {
+    font-weight: 800;
+    font-size: 0.95rem;
+    padding-bottom: 8px;
+    overflow-wrap: anywhere;
+  }
+  table.tbl.perm-table td[data-label] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  table.tbl.perm-table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--fy-text-secondary);
+    font-size: 0.78rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  table.tbl.perm-table .perm-actions {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+  }
+  table.tbl.perm-table .perm-actions .btn {
+    min-height: 40px;
+    padding-inline: 12px;
+  }
+}
