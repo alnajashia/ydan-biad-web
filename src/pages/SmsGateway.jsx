@@ -184,14 +184,15 @@ function DeviceFormModal({ device, onClose, onDone }) {
 function DeviceTestModal({ device, onClose, onDone }) {
   const { tr } = useLang();
   const [phone, setPhone] = useState('');
+  const [body, setBody] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const submit = async (e) => {
     e.preventDefault();
-    if (!phone.trim() || sending) return;
+    if (!phone.trim() || !body.trim() || sending) return;
     setSending(true); setError(null);
     try {
-      await smsGatewayApi.sendDeviceTest(device.id, { phone: phone.trim() });
+      await smsGatewayApi.sendDeviceTest(device.id, { phone: phone.trim(), body: body.trim() });
       onDone(tr('أُضيفت الرسالة التجريبية إلى هذا الجهاز وحده، وستخرج منه خلال لحظات إذا كان يعمل.', 'Test message added for this device only; it will go out from it within moments if it is on.'));
     } catch (err) {
       setError(err?.message ? err : new Error(tr('تعذر إرسال الرسالة التجريبية من هذا الجهاز.', 'Could not send the test message from this device.')));
@@ -205,8 +206,12 @@ function DeviceTestModal({ device, onClose, onDone }) {
         <Field label={tr('رقم الهاتف', 'Phone number')} hint={tr('رقم يمني من 9 أرقام يبدأ بـ 7، مثال: 771234567', 'A 9-digit Yemeni number starting with 7, e.g. 771234567')}>
           <input type="tel" inputMode="numeric" className="form-control shadow-none" placeholder="771234567" value={phone} onChange={(e) => setPhone(e.target.value)} required />
         </Field>
+        <Field label={tr('نص الرسالة', 'Message text')} hint={tr('اكتب الرسالة بنفسك كما تريد أن تصل، ولن يُرسل أي نص تلقائي.', 'Write the message yourself exactly as it should arrive; no automatic text is sent.')}>
+          <textarea className="form-control shadow-none" rows={4} maxLength={320} placeholder={tr('اكتب نص الرسالة هنا…', 'Write the message here…')} value={body} onChange={(e) => setBody(e.target.value)} required />
+          <div style={{ textAlign: 'end', opacity: 0.7, fontSize: 12, marginTop: 4 }}>{body.length}/320</div>
+        </Field>
         <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-          <button type="submit" className="btn primary" disabled={sending || !phone.trim()}>
+          <button type="submit" className="btn primary" disabled={sending || !phone.trim() || !body.trim()}>
             {sending ? tr('جارٍ الإرسال…', 'Sending…') : tr('إرسال الرسالة التجريبية', 'Send test message')}
           </button>
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
