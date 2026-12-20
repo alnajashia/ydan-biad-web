@@ -3,7 +3,7 @@ import { referenceApi } from '../api/endpoints';
 import { Modal } from './ui';
 import {
   PICKUP_METHODS, PICKUP_SLOTS, SHIPMENT_STATUSES, VERIFICATION_TYPES,
-  branchDisplayName, fmtDateTime, fmtMoney, fmtNum, label, statusBadgeClass,
+  branchDisplayName, fmtDateTime, fmtMoney, fmtNum, label, shipmentPricePending, shipmentReceivedAtSource, shipmentWeightPending, statusBadgeClass,
 } from '../utils/labels';
 
 // Read-only shipment detail. `shipment` may be a full detail payload
@@ -28,16 +28,16 @@ export default function ShipmentDetail({ shipment, onClose, actions = null }) {
       </div>
       <dl className="kv">
         <dt>المستلم</dt><dd>{s.recipient_name} — <span dir="ltr">{s.recipient_phone}</span>{s.recipient_alt_phone ? <> — <span dir="ltr">{s.recipient_alt_phone}</span></> : null}</dd>
-        <dt>فرع الإرسال</dt><dd>{s.sender_branch ? branchDisplayName(s.sender_branch) : (s.pickup_branch_name || '—')}</dd>
+        <dt>فرع الإرسال</dt><dd>{shipmentReceivedAtSource(s) && s.sender_branch ? branchDisplayName(s.sender_branch) : 'لم تصل إلى فرع الإرسال بعد'}</dd>
         <dt>فرع الاستلام</dt><dd>{s.receiver_branch ? branchDisplayName(s.receiver_branch) : '—'}</dd>
         <dt>طريقة الاستلام</dt><dd>{label(PICKUP_METHODS, s.pickup_method)}</dd>
         {s.pickup_person && (<><dt>شخص الاستلام</dt><dd>{s.pickup_person}</dd></>)}
         {s.pickup_address && (<><dt>عنوان الاستلام</dt><dd>{s.pickup_address}</dd></>)}
         {s.pickup_area_name && (<><dt>منطقة الاستلام</dt><dd>{s.pickup_area_name}</dd></>)}
         {s.schedule && (<><dt>موعد الاستلام</dt><dd>{s.schedule.scheduled_date || '—'} — {label(PICKUP_SLOTS, s.schedule.time_slot)}</dd></>)}
-        <dt>الوزن الإجمالي</dt><dd>{fmtNum(s.total_weight)} كغ</dd>
-        <dt>السعر الإجمالي</dt><dd>{fmtMoney(s.total_price)}</dd>
-        {s.delivery_fee != null && (<><dt>رسوم التوصيل للمنزل</dt><dd>{fmtMoney(s.delivery_fee)}</dd></>)}
+        <dt>الوزن الإجمالي</dt><dd>{shipmentWeightPending(s) ? 'لم يوزن بعد' : `${fmtNum(s.total_weight)} كغ`}</dd>
+        <dt>السعر الإجمالي</dt><dd>{shipmentPricePending(s) ? 'لم يحسب بعد' : fmtMoney(s.total_price)}</dd>
+        {!shipmentPricePending(s) && s.delivery_fee != null && (<><dt>رسوم التوصيل للمنزل</dt><dd>{fmtMoney(s.delivery_fee)}</dd></>)}
         {s.notes && (<><dt>ملاحظات</dt><dd>{s.notes}</dd></>)}
         <dt>أُنشئت</dt><dd>{fmtDateTime(s.created_at)}</dd>
         {s.customer && (<><dt>المرسل</dt><dd>{s.customer.name || '—'} — <span dir="ltr">{s.customer.phone || ''}</span></dd></>)}
@@ -55,7 +55,7 @@ export default function ShipmentDetail({ shipment, onClose, actions = null }) {
                     <td>{parcelTypeName(p)}</td>
                     <td>{p.description || '—'}</td>
                     <td>{fmtNum(p.item_count)}</td>
-                    <td>{fmtNum(p.weight)}</td>
+                    <td>{shipmentWeightPending(s) ? 'لم يوزن بعد' : fmtNum(p.weight)}</td>
                     <td>{p.is_fragile ? 'نعم' : 'لا'}</td>
                     <td>{p.has_chemicals ? 'نعم' : 'لا'}</td>
                   </tr>

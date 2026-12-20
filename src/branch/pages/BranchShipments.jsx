@@ -7,7 +7,7 @@ import { CourierSelect } from '../components/roster';
 import ShipmentDetail from '../components/ShipmentDetail';
 import {
   SHIPMENT_STATUSES, branchDisplayName, fmtDate, fmtMoney, fmtNum, label,
-  statusBadgeClass,
+  shipmentPricePending, shipmentReceivedAtSource, shipmentWeightPending, statusBadgeClass,
 } from '../utils/labels';
 
 // Manager branch shipments: every shipment this branch is a party to
@@ -99,10 +99,10 @@ export default function BranchShipments() {
                         {s.recipient_name || '—'}
                         {s.recipient_phone && <div style={{ color: 'var(--muted)', fontSize: 12 }} dir="ltr">{s.recipient_phone}</div>}
                       </td>
-                      <td>{s.sender_branch ? branchDisplayName(s.sender_branch) : '—'}</td>
+                      <td>{shipmentReceivedAtSource(s) && s.sender_branch ? branchDisplayName(s.sender_branch) : 'لم تصل إلى فرع الإرسال بعد'}</td>
                       <td>{s.receiver_branch ? branchDisplayName(s.receiver_branch) : '—'}</td>
-                      <td>{fmtNum(s.total_weight)}</td>
-                      <td>{fmtMoney(s.total_price)}</td>
+                      <td>{shipmentWeightPending(s) ? 'لم يوزن بعد' : fmtNum(s.total_weight)}</td>
+                      <td>{shipmentPricePending(s) ? 'لم يحسب بعد' : fmtMoney(s.total_price)}</td>
                       <td>{fmtDate(s.created_at)}</td>
                       <td>
                         <div className="btn-row" style={{ margin: 0 }}>

@@ -4,7 +4,7 @@ import { warehouseApi } from '../api/endpoints';
 import { Empty, ErrorBox, Field, Pagination, SearchBar, Select, Spinner, optionsFrom } from '../components/ui';
 import {
   SHIPMENT_STATUSES, TRANSFER_STATUSES, WAREHOUSE_STATES, fmtDateTime, fmtMoney, fmtNum,
-  label, statusBadgeClass, warehouseBadgeClass,
+  label, shipmentPricePending, shipmentReceivedAtSource, shipmentWeightPending, statusBadgeClass, warehouseBadgeClass,
 } from '../utils/labels';
 import { localizeApiMessage } from '../utils/apiErrors';
 
@@ -249,10 +249,10 @@ export function TransferDetail({ transferId }) {
               <dt>حالة الشحنة</dt><dd><span className={`badge ${statusBadgeClass(shipment.status)}`}>{label(SHIPMENT_STATUSES, shipment.status)}</span></dd>
               <dt>حالة المخزن</dt><dd><ShipmentStateBadge shipment={isConfirmed ? { ...shipment, warehouse_state: 'transferred' } : shipment} /></dd>
               <dt>المستلم</dt><dd>{shipment.recipient_name || '—'} — {shipment.recipient_phone || ''}</dd>
-              <dt>فرع الاستلام</dt><dd>{shipment.pickup_branch_name || '—'}</dd>
+              <dt>فرع الإرسال</dt><dd>{shipmentReceivedAtSource(shipment) ? (shipment.sender_branch?.name || shipment.pickup_branch_name || '—') : 'لم تصل إلى فرع الإرسال بعد'}</dd>
               <dt>عدد الطرود</dt><dd>{fmtNum(shipment.parcels_count)}</dd>
-              <dt>الوزن الإجمالي</dt><dd>{fmtNum(shipment.total_weight)} كغ</dd>
-              <dt>السعر الإجمالي</dt><dd>{fmtMoney(shipment.total_price)}</dd>
+              <dt>الوزن الإجمالي</dt><dd>{shipmentWeightPending(shipment) ? 'لم يوزن بعد' : `${fmtNum(shipment.total_weight)} كغ`}</dd>
+              <dt>السعر الإجمالي</dt><dd>{shipmentPricePending(shipment) ? 'لم يحسب بعد' : fmtMoney(shipment.total_price)}</dd>
               <dt>الموظف المحوِّل</dt><dd>{transfer.initiated_by_name || '—'}</dd>
               <dt>تاريخ التحويل</dt><dd>{fmtDateTime(transfer.created_at)}</dd>
               <dt>حالة التحويلة</dt><dd>{label(TRANSFER_STATUSES, transfer.status)}</dd>

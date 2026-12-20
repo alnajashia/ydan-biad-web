@@ -5,7 +5,7 @@ import { useMyBranch } from '../hooks/useMyBranch';
 import { Empty, ErrorBox, Modal, Spinner } from '../components/ui';
 import {
   PICKUP_METHODS, SHIPMENT_STATUSES, branchDisplayName, fmtDate, fmtDateTime,
-  fmtMoney, fmtNum, label, statusBadgeClass,
+  fmtMoney, fmtNum, label, shipmentPricePending, shipmentReceivedAtSource, shipmentWeightPending, statusBadgeClass,
 } from '../utils/labels';
 import { useCouriers } from '../components/roster';
 import { usePlaceNames } from '../hooks/usePlaceNames';
@@ -206,18 +206,13 @@ function TrackingDetailModal({ shipment: s, places, couriers, onClose }) {
         <dt>المدينة / المديرية</dt><dd>{placeName(s, places)}</dd>
         <dt>عنوان الاستلام</dt><dd>{s.pickup_address || s.pickup_area_name || '—'}</dd>
         <dt>تاريخ الاستلام</dt><dd>{fmtDate(s.pickup_date || s.schedule?.scheduled_date)}</dd>
-        {(s.sender_branch || s.pickup_assigned_branch) && (
-          <>
-            <dt>فرع الإرسال</dt>
-            <dd>{branchDisplayName(s.sender_branch || s.pickup_assigned_branch)}</dd>
-          </>
-        )}
+        <dt>فرع الإرسال</dt>
+        <dd>{shipmentReceivedAtSource(s) && s.sender_branch ? branchDisplayName(s.sender_branch) : 'لم تصل إلى فرع الإرسال بعد'}</dd>
         {s.receiver_branch && (<><dt>فرع التسليم</dt><dd>{branchDisplayName(s.receiver_branch)}</dd></>)}
         <dt>الطرود</dt><dd>{fmtNum(s.parcels_count ?? s.parcels?.length)}</dd>
-        <dt>الوزن الإجمالي</dt><dd>{fmtNum(s.total_weight ?? s.weight)} كغ</dd>
-        {(s.total_price ?? s.price) != null && (
-          <><dt>السعر الإجمالي</dt><dd>{fmtMoney(s.total_price ?? s.price)}</dd></>
-        )}
+        <dt>الوزن الإجمالي</dt><dd>{shipmentWeightPending(s) ? 'لم يوزن بعد' : `${fmtNum(s.total_weight ?? s.weight)} كغ`}</dd>
+        <dt>السعر الإجمالي</dt>
+        <dd>{shipmentPricePending(s) ? 'لم يحسب بعد' : fmtMoney(s.total_price ?? s.price)}</dd>
         {s.notes && (<><dt>ملاحظات</dt><dd>{s.notes}</dd></>)}
         <dt>أُنشئت</dt><dd>{fmtDateTime(s.created_at)}</dd>
         {s.delivered_at && (<><dt>تم التسليم</dt><dd>{fmtDateTime(s.delivered_at)}</dd></>)}

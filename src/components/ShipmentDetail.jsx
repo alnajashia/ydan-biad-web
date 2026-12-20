@@ -5,7 +5,7 @@ import { useFetch } from '../hooks/useFetch';
 import { useLang } from '../i18n/LanguageContext';
 import {
   PICKUP_METHODS, PICKUP_SLOTS, SHIPMENT_STATUSES, VERIFICATION_TYPES,
-  fmtDateTime, fmtMoney, fmtNum, label, statusBadgeClass,
+  fmtDateTime, fmtMoney, fmtNum, label, shipmentPricePending, shipmentReceivedAtSource, shipmentWeightPending, statusBadgeClass,
 } from '../utils/labels';
 
 const TERMINAL = ['delivered', 'cancelled'];
@@ -74,7 +74,7 @@ export default function ShipmentDetail({ shipment, onClose, actions = null, onCh
           {s.recipient_alt_phone ? <> — <span dir="ltr">{s.recipient_alt_phone}</span></> : null}
         </dd>
         <dt>{tr('فرع الإرسال', 'Origin Branch')}</dt>
-        <dd>{s.sender_branch?.name || s.pickup_branch_name || '—'}</dd>
+        <dd>{shipmentReceivedAtSource(s) && s.sender_branch?.name ? s.sender_branch.name : tr('لم تصل إلى فرع الإرسال بعد', 'Not yet received at the origin branch')}</dd>
         <dt>{tr('فرع الاستلام', 'Destination Branch')}</dt>
         <dd>{s.receiver_branch?.name || '—'}</dd>
         <dt>{tr('طريقة الاستلام', 'Pickup Method')}</dt>
@@ -89,10 +89,10 @@ export default function ShipmentDetail({ shipment, onClose, actions = null, onCh
           </>
         )}
         <dt>{tr('الوزن الإجمالي', 'Total Weight')}</dt>
-        <dd>{fmtNum(s.total_weight)} {kgUnit}</dd>
+        <dd>{shipmentWeightPending(s) ? tr('لم يوزن بعد', 'Not weighed yet') : `${fmtNum(s.total_weight)} ${kgUnit}`}</dd>
         <dt>{tr('السعر الإجمالي', 'Total Price')}</dt>
-        <dd>{fmtMoney(s.total_price, lang)}</dd>
-        {s.delivery_fee != null && (<><dt>{tr('رسوم التوصيل للمنزل', 'Home Delivery Fee')}</dt><dd>{fmtMoney(s.delivery_fee, lang)}</dd></>)}
+        <dd>{shipmentPricePending(s) ? tr('لم يحسب بعد', 'Not calculated yet') : fmtMoney(s.total_price, lang)}</dd>
+        {!shipmentPricePending(s) && s.delivery_fee != null && (<><dt>{tr('رسوم التوصيل للمنزل', 'Home Delivery Fee')}</dt><dd>{fmtMoney(s.delivery_fee, lang)}</dd></>)}
         {s.notes && (<><dt>{tr('ملاحظات', 'Notes')}</dt><dd>{s.notes}</dd></>)}
         <dt>{tr('أُنشئت', 'Created At')}</dt>
         <dd>{fmtDateTime(s.created_at, lang)}</dd>
@@ -125,7 +125,7 @@ export default function ShipmentDetail({ shipment, onClose, actions = null, onCh
                     <td>{parcelTypeName(p)}</td>
                     <td>{p.description || '—'}</td>
                     <td>{fmtNum(p.item_count)}</td>
-                    <td>{fmtNum(p.weight)}</td>
+                    <td>{shipmentWeightPending(s) ? tr('لم يوزن بعد', 'Not weighed yet') : fmtNum(p.weight)}</td>
                     <td>{p.is_fragile ? tr('نعم', 'Yes') : tr('لا', 'No')}</td>
                     <td>{p.has_chemicals ? tr('نعم', 'Yes') : tr('لا', 'No')}</td>
                   </tr>
