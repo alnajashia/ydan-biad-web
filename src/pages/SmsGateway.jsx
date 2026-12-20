@@ -66,6 +66,7 @@ export default function SmsGateway() {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [retryingId, setRetryingId] = useState(null);
+  const [togglingBlock, setTogglingBlock] = useState(false);
 
   const [settings, setSettings] = useState(null);
   const [stats, setStats] = useState({ queued: 0, sending: 0, sent: 0, failed: 0, sent_today: 0 });
@@ -209,6 +210,33 @@ export default function SmsGateway() {
     }
   };
 
+  // Total stop: unlike turning sending off (the phone still connects),
+  // blocking the connection makes the server refuse the app entirely —
+  // no connection, no messages, no heartbeat — until allowed again.
+  const handleToggleConnectionBlock = async () => {
+    if (togglingBlock || !settings) return;
+    const blocking = !settings.connection_blocked;
+    const confirmed = window.confirm(blocking
+      ? tr('سيُمنع تطبيق الرسائل من الاتصال بالنظام نهائياً ولن تخرج أي رسالة. هل أنت متأكد؟', 'The messages app will be completely blocked from connecting and no message will go out. Are you sure?')
+      : tr('سيُسمح لتطبيق الرسائل بالاتصال بالنظام من جديد. هل أنت متأكد؟', 'The messages app will be allowed to connect again. Are you sure?'));
+    if (!confirmed) return;
+    setTogglingBlock(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await smsGatewayApi.updateSettings({ connection_blocked: blocking });
+      applySettings(res.settings);
+      setStats(res.stats || {});
+      setNotice(blocking
+        ? tr('تم إيقاف الاتصال بالتطبيق نهائياً. لن يستطيع الاتصال أو إرسال أي رسالة حتى تسمح له من جديد.', 'The app connection is fully stopped. It cannot connect or send any message until you allow it again.')
+        : tr('تم السماح للتطبيق بالاتصال من جديد. اضغط «بدء الإرسال» في الهاتف ليعمل.', 'The app may connect again. Tap “Start sending” on the phone to resume.'));
+    } catch (err) {
+      setError(err?.message ? err : new Error(tr('تعذر تغيير حالة الاتصال، حاول مرة أخرى.', 'Could not change the connection state, please try again.')));
+    } finally {
+      setTogglingBlock(false);
+    }
+  };
+
   const handleSendTest = async (e) => {
     e.preventDefault();
     if (!testPhone.trim() || sendingTest) return;
@@ -274,18 +302,31 @@ export default function SmsGateway() {
         </div>
       )}
 
+      {settings?.connection_blocked && (
+        <div className="alert error">
+          {tr(
+            'الاتصال بالتطبيق موقوف من مدير النظام — التطبيق لا يستطيع الاتصال أو إرسال أي رسالة.',
+            'The app connection is stopped by the system admin — it cannot connect or send any message.',
+          )}
+        </div>
+      )}
+
       <div className="ui-stat-grid">
         <div className="ui-stat">
           <span className="ui-stat-label">{tr('هاتف الإرسال', 'Sending phone')}</span>
           <span className="ui-stat-value ui-stat-value-sm">
-            {settings?.online
-              ? tr('يعمل ومتصل الآن', 'On and connected')
-              : tr('غير متصل حالياً', 'Not connected now')}
+            {settings?.connection_blocked
+              ? tr('موقوف من مدير النظام', 'Stopped by the system admin')
+              : settings?.online
+                ? tr('يعمل ومتصل الآن', 'On and connected')
+                : tr('غير متصل حالياً', 'Not connected now')}
           </span>
           <span className="ui-stat-note">
-            {settings?.online && settings.device_name
-              ? settings.device_name
-              : tr('تأكد أن الهاتف مشغّل ومتصل بالإنترنت', 'Make sure the phone is on and online')}
+            {settings?.connection_blocked
+              ? tr('لن يتصل التطبيق حتى تسمح له من جديد', 'The app will not connect until you allow it again')
+              : settings?.online && settings.device_name
+                ? settings.device_name
+                : tr('تأكد أن الهاتف مشغّل ومتصل بالإنترنت', 'Make sure the phone is on and online')}
           </span>
         </div>
         {[
@@ -304,6 +345,21 @@ export default function SmsGateway() {
       <div className="grid two" style={{ marginBottom: 16 }}>
         <form onSubmit={handleSave} className="card">
           <h2 className="fy-card-title ui-card-heading">{tr('إعدادات الإرسال', 'Sending settings')}</h2>
+
+          <div style={{ marginBottom: 16 }}>
+            <ModernSwitch
+              id="sms-connection-blocked"
+              checked={Boolean(settings?.connection_blocked)}
+              onChange={handleToggleConnectionBlock}
+              label={tr('إيقاف الاتصال بالتطبيق نهائياً', 'Stop the app connection completely')}
+              onText={tr('موقوف', 'Stopped')}
+              offText={tr('مسموح', 'Allowed')}
+              hint={settings?.connection_blocked
+                ? tr('التطبيق ممنوع من الاتصال بالنظام كلياً، كأنه غير موجود. أطفئ هذا الخيار للسماح له من جديد.', 'The app is completely blocked from connecting, as if it did not exist. Turn this off to allow it again.')
+                : tr('عند تفعيله يُمنع التطبيق من الاتصال بالنظام نهائياً ولن تخرج أي رسالة، حتى تسمح له من جديد.', 'When on, the app is completely blocked from connecting and no message will go out, until you allow it again.')}
+            />
+            {togglingBlock && <span className="hint">{tr('جارٍ التنفيذ…', 'Working…')}</span>}
+          </div>
 
           <div style={{ marginBottom: 16 }}>
             <ModernSwitch
@@ -426,7 +482,7 @@ export default function SmsGateway() {
               onChange={(e) => setTestBody(e.target.value)}
             />
           </Field>
-          <button type="submit" className="btn primary" disabled={sendingTest || !testPhone.trim()} style={{ marginTop: 16 }}>
+          <button type="submit" className="btn primary" disabled={sendingTest || !testPhone.trim() || settings?.connection_blocked} style={{ marginTop: 16 }}>
             {sendingTest ? tr('جارٍ الإرسال…', 'Sending…') : tr('إرسال الرسالة التجريبية', 'Send test message')}
           </button>
         </form>
