@@ -7,7 +7,7 @@ import { useLang } from '../i18n/LanguageContext';
 import { ForgotPasswordForm } from '../components/PasswordFlows';
 import {
   ACCOUNT_SUSPENDED_EVENT, API_ERROR_MESSAGES, consumeAccountSuspendedNotice,
-  loginErrorPresentation,
+  formatWaitDuration, loginErrorPresentation,
 } from '../utils/apiErrors';
 
 export default function Login() {
@@ -18,6 +18,9 @@ export default function Login() {
   const [error, setError] = useState(null);
   const [fieldErrors, setFieldErrors] = useState(null);
   const [busy, setBusy] = useState(false);
+  // 429 wait stated by the server, ticked down live under the error.
+  const [retryRemaining, setRetryRemaining] = useState(null);
+  const [retryDeadline, setRetryDeadline] = useState(null);
   const [forgot, setForgot] = useState(false);
   // «تم إيقاف حسابك» notice after a mid-session suspension redirect.
   const [suspendedNotice, setSuspendedNotice] = useState(false);
@@ -32,11 +35,23 @@ export default function Login() {
     return () => window.removeEventListener(ACCOUNT_SUSPENDED_EVENT, onSuspended);
   }, []);
 
+  useEffect(() => {
+    if (!retryDeadline) return undefined;
+    const timer = setInterval(() => {
+      const left = Math.max(0, Math.ceil((retryDeadline - Date.now()) / 1000));
+      setRetryRemaining(left);
+      if (left <= 0) clearInterval(timer);
+    }, 500);
+    return () => clearInterval(timer);
+  }, [retryDeadline]);
+
   const submit = async (e) => {
     e.preventDefault();
     if (busy) return;
     setBusy(true);
     setError(null);
+    setRetryRemaining(null);
+    setRetryDeadline(null);
     setSuspendedNotice(false);
     setFieldErrors(null);
     try {
@@ -48,6 +63,10 @@ export default function Login() {
       const presentation = loginErrorPresentation(err, lang, t('login.errorFallback'));
       setFieldErrors(presentation.fieldErrors);
       setError(presentation.message);
+      setRetryRemaining(presentation.retryAfterSeconds || null);
+      setRetryDeadline(presentation.retryAfterSeconds
+        ? Date.now() + presentation.retryAfterSeconds * 1000
+        : null);
     } finally {
       setBusy(false);
     }
@@ -81,7 +100,20 @@ export default function Login() {
         <div className="login-card">
         {forgot ? <ForgotPasswordForm onBack={() => setForgot(false)} /> : (
         <form className="fy-card" onSubmit={submit}>
-          {error && <div className="alert error">{error}</div>}
+          {error && (
+            <div className="alert error">
+              {error}
+              {retryRemaining !== null && (
+                <div>
+                  {retryRemaining > 0
+                    ? (lang === 'en'
+                      ? `Time remaining: ${formatWaitDuration(retryRemaining, lang)}`
+                      : `الوقت المتبقي: ${formatWaitDuration(retryRemaining, lang)}`)
+                    : (lang === 'en' ? 'You can try again now.' : 'يمكنك المحاولة الآن.')}
+                </div>
+              )}
+            </div>
+          )}
           {!error && suspendedNotice && (
             <div className="alert error">{API_ERROR_MESSAGES[lang].suspendedSession}</div>
           )}

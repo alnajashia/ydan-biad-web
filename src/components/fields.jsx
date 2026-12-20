@@ -54,6 +54,8 @@ export function PasswordInput({
    image until a replacement is chosen.                            */
 /* ------------------------------------------------------------------ */
 const ACCEPTED = ['image/png', 'image/jpeg', 'image/webp'];
+// Backend identity-image rule: at most 5 MB, png/jpg/jpeg/webp.
+const MAX_BYTES = 5 * 1024 * 1024;
 
 function fmtSize(bytes, tr) {
   if (!bytes && bytes !== 0) return '';
@@ -66,7 +68,7 @@ export function IdentityUpload({ name, file, onChange, existingUrl = null }) {
   const { tr } = useLang();
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
-  const [invalid, setInvalid] = useState(false);
+  const [invalid, setInvalid] = useState(null);
 
   const previewUrl = useMemo(
     () => (file ? URL.createObjectURL(file) : existingUrl),
@@ -76,13 +78,31 @@ export function IdentityUpload({ name, file, onChange, existingUrl = null }) {
     if (file && previewUrl) URL.revokeObjectURL(previewUrl);
   }, [file, previewUrl]);
 
+  // Name the side (front/back) and the fix: a silent rejection or a
+  // bare "unsupported" leaves the user guessing which photo is wrong.
+  const side = name === 'identity_back_image'
+    ? tr('صورة الهوية (الوجه الخلفي)', 'Identity photo (back)')
+    : name === 'identity_front_image'
+      ? tr('صورة الهوية (الوجه الأمامي)', 'Identity photo (front)')
+      : tr('صورة الهوية', 'Identity photo');
   const pick = (candidate) => {
     if (!candidate) return;
-    if (!ACCEPTED.includes(candidate.type)) {
-      setInvalid(true);
+    const byExtension = /\.(png|jpe?g|webp)$/i.test(candidate.name || '');
+    if (!ACCEPTED.includes(candidate.type) && !(byExtension && !candidate.type)) {
+      setInvalid(tr(
+        `صيغة «${side}» غير مدعومة — اختر صورة بصيغة JPG أو PNG أو WebP ثم حاول مرة أخرى.`,
+        `The format of “${side}” is not supported — choose a JPG, PNG or WebP image, then try again.`,
+      ));
       return;
     }
-    setInvalid(false);
+    if (candidate.size > MAX_BYTES) {
+      setInvalid(tr(
+        `«${side}» كبيرة جداً (حجمها ${fmtSize(candidate.size, tr)}) — اختر صورة لا يتجاوز حجمها 5 ميغابايت ثم حاول مرة أخرى.`,
+        `“${side}” is too large (${fmtSize(candidate.size, tr)}) — choose an image no larger than 5 MB, then try again.`,
+      ));
+      return;
+    }
+    setInvalid(null);
     onChange(candidate);
   };
 
@@ -141,7 +161,7 @@ export function IdentityUpload({ name, file, onChange, existingUrl = null }) {
                   <button
                     type="button"
                     className="btn small danger"
-                    onClick={(e) => { e.stopPropagation(); setInvalid(false); onChange(null); }}
+                    onClick={(e) => { e.stopPropagation(); setInvalid(null); onChange(null); }}
                   >
                     <Trash2 size={13} /> {tr('إزالة', 'Remove')}
                   </button>
@@ -155,13 +175,15 @@ export function IdentityUpload({ name, file, onChange, existingUrl = null }) {
             <div className="upload-title">
               {tr('اسحب الصورة هنا أو انقر للاختيار', 'Drag the image here or click to choose')}
             </div>
-            <div className="upload-hint">PNG · JPG · WebP</div>
+            <div className="upload-hint">
+              {tr('PNG · JPG · WebP — حتى 5 ميغابايت', 'PNG · JPG · WebP — up to 5 MB')}
+            </div>
           </>
         )}
       </div>
       {invalid && (
         <div className="err" style={{ color: 'var(--danger)', fontSize: '0.76rem', marginTop: 4 }}>
-          {tr('صيغة غير مدعومة — اختر صورة PNG أو JPG أو WebP', 'Unsupported format — choose a PNG, JPG or WebP image')}
+          {invalid}
         </div>
       )}
     </div>

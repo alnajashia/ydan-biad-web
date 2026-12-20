@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLang } from '../i18n/LanguageContext';
 import { currentLang } from '../utils/labels';
-import { localizeApiMessage } from '../utils/apiErrors';
+import {
+  formatWaitDuration, localizeApiMessage, retryAfterSecondsOf,
+} from '../utils/apiErrors';
 
 export function Spinner({ text }) {
   const { t } = useLang();
@@ -13,12 +15,51 @@ export function Spinner({ text }) {
   );
 }
 
+
+// Live 429 countdown: when the server stated a wait (Retry-After /
+// retry_after_seconds, carried on the ApiError), tick it down each
+// second so the user sees exactly when retrying makes sense.
+function useRetryCountdown(error) {
+  const initial = retryAfterSecondsOf(error);
+  const [remaining, setRemaining] = useState(initial);
+  useEffect(() => {
+    setRemaining(initial);
+    if (!initial) return undefined;
+    const deadline = Date.now() + initial * 1000;
+    const timer = setInterval(() => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setRemaining(left);
+      if (left <= 0) clearInterval(timer);
+    }, 500);
+    return () => clearInterval(timer);
+    // A new error object restarts the countdown.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [error]);
+  return initial ? remaining : null;
+}
+
 export function ErrorBox({ error, onRetry }) {
   const { lang, t } = useLang();
+  const remaining = useRetryCountdown(error);
   if (!error) return null;
   return (
     <div className="alert error d-flex flex-wrap align-items-center justify-content-between gap-2">
-      <div>{localizeApiMessage(error.message || '', lang, { status: error.status, code: error.code, fallback: t('common.unexpectedError') })}</div>
+      <div>
+        {localizeApiMessage(error.message || '', lang, {
+          status: error.status, code: error.code, errors: error.errors,
+          retryAfterSeconds: retryAfterSecondsOf(error),
+          fallback: t('common.unexpectedError'),
+        })}
+        {remaining !== null && (
+          <div>
+            {remaining > 0
+              ? (lang === 'en'
+                ? `Time remaining: ${formatWaitDuration(remaining, lang)}`
+                : `الوقت المتبقي: ${formatWaitDuration(remaining, lang)}`)
+              : (lang === 'en' ? 'You can try again now.' : 'يمكنك المحاولة الآن.')}
+          </div>
+        )}
+      </div>
       {onRetry && (
         <button type="button" className="btn small" onClick={onRetry}>
           {t('common.retry')}
@@ -88,7 +129,7 @@ export function Modal({ title, onClose, children, wide = false }) {
 export function Field({ label: lbl, name, errors, children, hint }) {
   const { lang } = useLang();
   const rawErr = errors?.[name]?.[0];
-  const err = rawErr ? localizeApiMessage(rawErr, lang) : rawErr;
+  const err = rawErr ? localizeApiMessage(rawErr, lang, { field: name }) : rawErr;
   return (
     <div className="field">
       {lbl && <label htmlFor={name}>{lbl}</label>}

@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
-import { localizeApiMessage } from '../utils/apiErrors';
+import {
+  formatWaitDuration, localizeApiMessage, retryAfterSecondsOf,
+} from '../utils/apiErrors';
 
 export function PasswordInput(props) {
   const [visible, setVisible] = useState(false);
@@ -29,11 +31,48 @@ export function Spinner({ text = 'جارٍ التحميل…' }) {
   );
 }
 
+
+// Live 429 countdown: when the server stated a wait (Retry-After /
+// retry_after_seconds, carried on the ApiError), tick it down each
+// second so the user sees exactly when retrying makes sense.
+function useRetryCountdown(error) {
+  const initial = retryAfterSecondsOf(error);
+  const [remaining, setRemaining] = useState(initial);
+  useEffect(() => {
+    setRemaining(initial);
+    if (!initial) return undefined;
+    const deadline = Date.now() + initial * 1000;
+    const timer = setInterval(() => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setRemaining(left);
+      if (left <= 0) clearInterval(timer);
+    }, 500);
+    return () => clearInterval(timer);
+    // A new error object restarts the countdown.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [error]);
+  return initial ? remaining : null;
+}
+
 export function ErrorBox({ error, onRetry }) {
+  const remaining = useRetryCountdown(error);
   if (!error) return null;
   return (
     <div className="alert error">
-      <div>{localizeApiMessage(error.message || '', 'ar', { status: error.status, code: error.code, fallback: 'حدث خطأ غير متوقع' })}</div>
+      <div>
+        {localizeApiMessage(error.message || '', 'ar', {
+          status: error.status, code: error.code, errors: error.errors,
+          retryAfterSeconds: retryAfterSecondsOf(error),
+          fallback: 'حدث خطأ غير متوقع',
+        })}
+        {remaining !== null && (
+          <div>
+            {remaining > 0
+              ? `الوقت المتبقي: ${formatWaitDuration(remaining, 'ar')}`
+              : 'يمكنك المحاولة الآن.'}
+          </div>
+        )}
+      </div>
       {onRetry && (
         <button className="btn small" style={{ marginTop: 8 }} onClick={onRetry}>
           إعادة المحاولة
@@ -79,7 +118,7 @@ export function Modal({ title, onClose, children, wide = false }) {
 // Form field with inline backend (422) error display.
 export function Field({ label: lbl, name, errors, children, hint }) {
   const rawErr = errors?.[name]?.[0];
-  const err = rawErr ? localizeApiMessage(rawErr, 'ar') : rawErr;
+  const err = rawErr ? localizeApiMessage(rawErr, 'ar', { field: name }) : rawErr;
   return (
     <div className="field">
       {lbl && <label htmlFor={name}>{lbl}</label>}
