@@ -206,4 +206,11 @@ export const smsGatewayApi = {
   messages: (params = {}, options = {}) => api(`/admin/sms-gateway/messages${qs(params)}`, options),
   sendTest: (body) => api('/admin/sms-gateway/test', { method: 'POST', body }),
   retry: (id) => api(`/admin/sms-gateway/messages/${id}/retry`, { method: 'POST' }),
+  devices: (options = {}) => api('/admin/sms-gateway/devices', options),
+  createDevice: (body) => api('/admin/sms-gateway/devices', { method: 'POST', body }),
+  updateDevice: (id, body) => api(`/admin/sms-gateway/devices/${id}`, { method: 'PATCH', body }),
+  deleteDevice: (id) => api(`/admin/sms-gateway/devices/${id}`, { method: 'DELETE' }),
+  approveDevice: (id) => api(`/admin/sms-gateway/devices/${id}/approve`, { method: 'POST' }),
+  revokeDevice: (id) => api(`/admin/sms-gateway/devices/${id}/revoke`, { method: 'POST' }),
+  sendDeviceTest: (id, body) => api(`/admin/sms-gateway/devices/${id}/test`, { method: 'POST', body }),
 };
