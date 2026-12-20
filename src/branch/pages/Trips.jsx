@@ -7,6 +7,7 @@ import { Empty, ErrorBox, Field, Modal, Pagination, Select, Spinner, optionsFrom
 import { DriverSelect, VehicleSelect, personLabel, useDrivers, vehicleLabel } from '../components/roster';
 import { SHIPMENT_STATUSES, TRIP_STATUSES, branchDisplayName, fmtDateTime, fmtNum, label, statusBadgeClass } from '../utils/labels';
 import { usePlaceNames } from '../hooks/usePlaceNames';
+import { changed } from '../../utils/formState';
 
 function useBranchNames() {
   const { branches } = useReferenceBranches();
@@ -176,12 +177,16 @@ function TripCreateModal({ sourceBranchId, onClose, onDone }) {
 
 function TripEditModal({ trip, onClose, onDone }) {
   const { branches, cityName, districtName } = useBranchNames();
-  const [f, setF] = useState({
+  const [initialForm] = useState(() => ({
     destination_branch_id: String(trip.destination_branch_id || ''),
     driver_user_id: String(trip.driver_user_id || ''),
     vehicle_id: trip.vehicle_id ? String(trip.vehicle_id) : '',
     notes: trip.notes || '',
-  });
+  }));
+  const [f, setF] = useState(initialForm);
+  // Grey until something differs from the trip as opened. Changing
+  // the driver clears the vehicle, which is itself a change.
+  const dirty = changed(initialForm, f);
   const [errors, setErrors] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -219,7 +224,8 @@ function TripEditModal({ trip, onClose, onDone }) {
           <textarea name="notes" value={f.notes} onChange={set('notes')} rows={2} style={{ width: '100%' }} />
         </Field>
         <div className="btn-row">
-          <button className="btn primary" disabled={busy || !f.driver_user_id || !f.destination_branch_id}>{busy ? 'جارٍ الحفظ…' : 'حفظ'}</button>
+          <button className="btn primary" disabled={busy || !dirty}>{busy ? 'جارٍ الحفظ…' : 'حفظ'}</button>
+          {dirty && <span className="badge">تعديلات غير محفوظة</span>}
           <button type="button" className="btn" onClick={onClose}>إلغاء</button>
         </div>
       </form>

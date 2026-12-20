@@ -5,6 +5,7 @@ import { Empty, ErrorBox, Field, Modal, Select, Spinner, optionsFromList } from 
 import { useLang } from '../i18n/LanguageContext';
 import { DatePicker } from '../components/fields';
 import { WEEKDAYS, fmtDate, label } from '../utils/labels';
+import { filled } from '../utils/formState';
 
 export default function Schedules() {
   const { tr } = useLang();
@@ -147,6 +148,9 @@ function HolidayFormModal({ branches, onClose, onDone }) {
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
   const today = new Date().toISOString().slice(0, 10);
+  // Grey until date and name are filled (branch is optional:
+  // empty means a global holiday).
+  const canSave = filled(f.date, f.name);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -188,7 +192,7 @@ function HolidayFormModal({ branches, onClose, onDone }) {
           <input name="name" value={f.name} onChange={set('name')} placeholder={tr('مثال: عيد الفطر', 'e.g., Eid Al-Fitr')} required />
         </Field>
         <div className="btn-row">
-          <button className="btn primary" disabled={busy}>
+          <button className="btn primary" disabled={busy || !canSave}>
             {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ', 'Save')}
           </button>
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
@@ -268,7 +272,12 @@ function WorkingDayRow({ branchId, day }) {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
-  const dirty = isOpen !== !!day.is_open || openTime !== (day.open_time || '08:00') || closeTime !== (day.close_time || '16:00');
+  const [saved, setSaved] = useState(() => ({
+    isOpen: !!day.is_open,
+    openTime: day.open_time || '08:00',
+    closeTime: day.close_time || '16:00',
+  }));
+  const dirty = isOpen !== saved.isOpen || openTime !== saved.openTime || closeTime !== saved.closeTime;
 
   const save = async () => {
     if (busy) return;
@@ -281,6 +290,7 @@ function WorkingDayRow({ branchId, day }) {
         open_time: isOpen ? openTime : null,
         close_time: isOpen ? closeTime : null,
       });
+      setSaved({ isOpen, openTime, closeTime });
       setNotice(tr('تم الحفظ', 'Saved'));
     } catch (err) {
       setErrors(err.errors || null);
@@ -310,7 +320,8 @@ function WorkingDayRow({ branchId, day }) {
           <button className="btn small primary" disabled={busy || !dirty} onClick={save}>
             {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ', 'Save')}
           </button>
-          {notice && <span style={{ color: 'var(--ok)', fontSize: 12.5 }}>{notice}</span>}
+          {dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
+          {notice && !dirty && <span style={{ color: 'var(--ok)', fontSize: 12.5 }}>{notice}</span>}
         </div>
         {error && <div style={{ color: 'var(--danger)', fontSize: 12.5, marginTop: 4 }}>{error.message}</div>}
       </td>

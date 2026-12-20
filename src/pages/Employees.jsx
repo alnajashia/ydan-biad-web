@@ -9,6 +9,7 @@ import { GENDERS, IDENTITY_TYPES, USER_STATUSES, label, statusBadgeClass } from 
 import { DatePicker, IdentityUpload, PasswordInput } from '../components/fields';
 import { Empty, ErrorBox, Field, Modal, Select, Spinner, optionsFromList } from '../components/ui';
 import { useLang } from '../i18n/LanguageContext';
+import { changed, filled } from '../utils/formState';
 
 export default function Employees() {
   const { lang, tr } = useLang();
@@ -191,7 +192,7 @@ function EmployeeFormModal({ employee, users, branches, jobs, onClose, onDone })
   // account, or enter a new person's data here and create the account
   // + employee profile in one step — no trip to the Users page.
   const [mode, setMode] = useState('existing');
-  const [form, setForm] = useState({
+  const [initialForm] = useState(() => ({
     user_id: employee?.user_id || '',
     branch_id: employee?.branch_id || '',
     job_id: employee?.job_id || '',
@@ -199,13 +200,24 @@ function EmployeeFormModal({ employee, users, branches, jobs, onClose, onDone })
     full_name: '', phone: '', password: '', password_confirmation: '',
     gender: '', identity_type: 'national_id', identity_number: '',
     identity_expiry_date: '',
-  });
+  }));
+  const [form, setForm] = useState(initialForm);
   const [front, setFront] = useState(null);
   const [back, setBack] = useState(null);
   const [errors, setErrors] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  // Grey until ready: edit = something changed; create = required
+  // fields of the chosen mode filled (identity photos stay optional
+  // here, exactly as the form marks them).
+  const dirty = changed(initialForm, form) || !!front || !!back;
+  const canSave = isEdit
+    ? dirty
+    : mode === 'existing'
+      ? filled(form.user_id, form.branch_id, form.job_id)
+      : filled(form.full_name, form.phone, form.password, form.password_confirmation,
+        form.gender, form.identity_number, form.identity_expiry_date, form.branch_id, form.job_id);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -344,9 +356,10 @@ function EmployeeFormModal({ employee, users, branches, jobs, onClose, onDone })
           <input name="employee_number" value={form.employee_number} onChange={set('employee_number')} />
         </Field>
         <div className="btn-row">
-          <button className="btn primary" disabled={busy}>
+          <button className="btn primary" disabled={busy || !canSave}>
             {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ', 'Save')}
           </button>
+          {isEdit && dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
         </div>
       </form>

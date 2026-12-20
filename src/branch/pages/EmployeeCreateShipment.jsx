@@ -4,6 +4,7 @@ import { customersApi, employeeApi, referenceApi } from '../api/endpoints';
 import { ErrorBox, Field, Select, Spinner, optionsFrom, optionsFromList } from '../components/ui';
 import { DatePicker } from '../components/inputs';
 import { PICKUP_METHODS, PICKUP_SLOTS, branchDisplayName, fmtMoney } from '../utils/labels';
+import { filled } from '../../utils/formState';
 
 // In-branch shipment creation: same payload as the customer wizard
 // (StoreCustomerShipmentRequest) plus customer_id.
@@ -64,6 +65,14 @@ export default function EmployeeCreateShipment() {
     const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
     setParcels((ps) => ps.map((p, idx) => (idx === i ? { ...p, [k]: v } : p)));
   };
+  // Grey until the required fields are filled: customer, receiver
+  // branch, recipient name/phone, pickup date, and every parcel's
+  // type, count and weight. Pickup method/slot have defaults; the
+  // sender branch defaults to the current branch.
+  const canSave = filled(form.customer_id, form.receiver_branch_id, form.recipient_name,
+    form.recipient_phone, form.pickup_date)
+    && parcels.length > 0
+    && parcels.every((p) => filled(p.type, p.item_count, p.weight));
 
   const submit = async (e) => {
     e.preventDefault();
@@ -236,7 +245,8 @@ export default function EmployeeCreateShipment() {
         </div>
 
         <div className="btn-row" style={{ marginTop: 10 }}>
-          <button className="btn primary" disabled={busy}>{busy ? 'جارٍ الإنشاء…' : 'إنشاء الشحنة'}</button>
+          <button className="btn primary" disabled={busy || !canSave}>{busy ? 'جارٍ الإنشاء…' : 'إنشاء الشحنة'}</button>
+          {!busy && !canSave && <span className="hint">أكمل الحقول المطلوبة أولاً لإنشاء الشحنة.</span>}
         </div>
       </form>
     </div>

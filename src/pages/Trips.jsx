@@ -4,6 +4,7 @@ import { fleetApi, referenceApi, reportsApi, tripsApi } from '../api/endpoints';
 import { Empty, ErrorBox, Field, Modal, Pagination, Select, Spinner, optionsFrom, optionsFromList } from '../components/ui';
 import { useLang } from '../i18n/LanguageContext';
 import { SHIPMENT_STATUSES, TRIP_STATUSES, fmtDateTime, fmtNum, label, statusBadgeClass } from '../utils/labels';
+import { filled } from '../utils/formState';
 
 function useBranchNames() {
   const ref = useFetch(() => referenceApi.branches());
@@ -142,6 +143,9 @@ function TripCreateModal({ onClose, onDone }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
+  // Grey until origin, destination and driver are chosen
+  // (vehicle and notes are optional).
+  const canSave = filled(f.source_branch_id, f.destination_branch_id, f.driver_user_id);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -175,7 +179,7 @@ function TripCreateModal({ onClose, onDone }) {
           <textarea name="notes" value={f.notes} onChange={set('notes')} rows={2} style={{ width: '100%' }} />
         </Field>
         <div className="btn-row">
-          <button className="btn primary" disabled={busy}>
+          <button className="btn primary" disabled={busy || !canSave}>
             {busy ? tr('جارٍ الإنشاء…', 'Creating…') : tr('إنشاء الرحلة', 'Create Trip')}
           </button>
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>

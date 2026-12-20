@@ -5,6 +5,7 @@ import { useMyBranch } from '../hooks/useMyBranch';
 import { Empty, ErrorBox, Field, Spinner } from '../components/ui';
 import { DatePicker } from '../components/inputs';
 import { fmtDate } from '../utils/labels';
+import { filled } from '../../utils/formState';
 
 // Branch-manager holidays (own branch only).
 // Create: branch_id is omitted → the backend defaults to the manager's
@@ -75,7 +76,7 @@ export default function Holidays() {
             <input name="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="مثال: عيد الفطر" required />
           </Field>
         </div>
-        <button className="btn primary" disabled={busy || !branchId}>{busy ? 'جارٍ الحفظ…' : '+ إضافة عطلة'}</button>
+        <button className="btn primary" disabled={busy || !branchId || !filled(date, name)}>{busy ? 'جارٍ الحفظ…' : '+ إضافة عطلة'}</button>
       </form>
 
       <div className="card">
