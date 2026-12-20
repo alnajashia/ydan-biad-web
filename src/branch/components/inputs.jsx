@@ -50,6 +50,7 @@ export function ImageUpload({ name, file, onChange, existingUrl, accept = 'image
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
   const [preview, setPreview] = useState(null);
+  const [invalid, setInvalid] = useState(null);
 
   useEffect(() => {
     if (!file) { setPreview(null); return undefined; }
@@ -58,14 +59,33 @@ export function ImageUpload({ name, file, onChange, existingUrl, accept = 'image
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
+  // Name the side (front/back) and the fix instead of silently
+  // ignoring a wrong-format or oversize photo. Backend identity-image
+  // rule: at most 5 MB, png/jpg/jpeg/webp.
+  const side = name === 'identity_back_image'
+    ? 'صورة الهوية (الوجه الخلفي)'
+    : name === 'identity_front_image'
+      ? 'صورة الهوية (الوجه الأمامي)'
+      : 'صورة الهوية';
   const pick = (f) => {
     if (!f) return;
-    if (!/^image\/(png|jpe?g|webp)$/.test(f.type)) return;
+    const byExtension = /\.(png|jpe?g|webp)$/i.test(f.name || '');
+    if (!/^image\/(png|jpe?g|webp)$/.test(f.type) && !(byExtension && !f.type)) {
+      setInvalid(`صيغة «${side}» غير مدعومة — اختر صورة بصيغة JPG أو PNG أو WebP ثم حاول مرة أخرى.`);
+      return;
+    }
+    if (f.size > 5 * 1024 * 1024) {
+      const mb = Math.round((f.size / (1024 * 1024)) * 10) / 10;
+      setInvalid(`«${side}» كبيرة جداً (حجمها ${mb} ميغابايت) — اختر صورة لا يتجاوز حجمها 5 ميغابايت ثم حاول مرة أخرى.`);
+      return;
+    }
+    setInvalid(null);
     onChange(f);
   };
   const shown = preview || (existingUrl && /^(https?:|\/)/.test(existingUrl) ? existingUrl : null);
 
   return (
+    <>
     <div
       className={`fy-dropzone${dragging ? ' dragging' : ''}${shown ? ' has-image' : ''}`}
       onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
@@ -93,7 +113,7 @@ export function ImageUpload({ name, file, onChange, existingUrl, accept = 'image
                 <RefreshCw size={14} /> تغيير الصورة
               </button>
               {file && (
-                <button type="button" className="btn small danger" onClick={() => onChange(null)}>
+                <button type="button" className="btn small danger" onClick={() => { setInvalid(null); onChange(null); }}>
                   <Trash2 size={14} /> إزالة
                 </button>
               )}
@@ -105,10 +125,16 @@ export function ImageUpload({ name, file, onChange, existingUrl, accept = 'image
           aria-label="رفع صورة الهوية">
           <span className="fy-dropzone-icon"><Upload size={22} /></span>
           <span className="fy-dropzone-title"><ImagePlus size={15} /> اسحب الصورة هنا أو اضغط للاختيار</span>
-          <span className="fy-dropzone-hint">PNG أو JPG أو WebP</span>
+          <span className="fy-dropzone-hint">PNG أو JPG أو WebP — حتى 5 ميغابايت</span>
         </button>
       )}
     </div>
+    {invalid && (
+      <div className="err" style={{ color: 'var(--danger, #dc2626)', fontSize: '0.76rem', marginTop: 4 }}>
+        {invalid}
+      </div>
+    )}
+    </>
   );
 }
 

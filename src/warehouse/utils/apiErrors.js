@@ -8,6 +8,14 @@
 // login cases (wrong credentials / suspended account) are mapped to
 // English even if the backend answered in Arabic.
 //
+// Error clarity (Ahmed, 2026-12-20): a 409 conflict or a duplicate-value
+// error must NAME the field in plain Arabic («رقم الهاتف» …), a 429 must
+// state how long to wait when the server says (Retry-After header or
+// retry_after_seconds), and file size/type + identity-photo upload errors
+// must say what to do next (smaller image, JPG/PNG/WebP, which side).
+// A specific Arabic server message is always preserved as-is; only a
+// generic Arabic wording is replaced by the clearer field-named one.
+//
 // Login anti-enumeration: a wrong phone OR a wrong password always shows
 // ONE generic message that never reveals which of the two was wrong. A
 // suspended/inactive account (only reachable with correct credentials)
@@ -25,6 +33,9 @@ export const API_ERROR_MESSAGES = {
     passwordRequired: 'كلمة المرور مطلوبة',
     invalidValue: 'قيمة غير صحيحة، تحقق من الإدخال',
     taken: 'هذه القيمة مستخدمة مسبقاً',
+    conflict: 'حدث تعارض مع بيانات موجودة — حدّث الصفحة وراجع البيانات ثم حاول مرة أخرى',
+    fileTooLarge: 'الملف كبير جداً — اختر ملفاً أصغر ثم حاول مرة أخرى',
+    fileType: 'صيغة الملف غير مدعومة — اختر ملفاً بالصيغة المطلوبة ثم حاول مرة أخرى',
     tooManyAttempts: 'محاولات كثيرة، حاول مرة أخرى بعد قليل',
     sessionExpired: 'انتهت الجلسة، سجّل الدخول مجدداً',
     forbidden: 'غير مصرّح لك بتنفيذ هذا الإجراء',
@@ -45,6 +56,9 @@ export const API_ERROR_MESSAGES = {
     passwordRequired: 'Password is required',
     invalidValue: 'Invalid value, please check your input',
     taken: 'This value is already in use',
+    conflict: 'This conflicts with existing data — refresh the page, review the data, then try again',
+    fileTooLarge: 'The file is too large — choose a smaller file, then try again',
+    fileType: 'Unsupported file format — choose a file in the required format, then try again',
     tooManyAttempts: 'Too many attempts, please try again shortly',
     sessionExpired: 'Session expired, please sign in again',
     forbidden: 'You are not authorized to perform this action',
@@ -60,6 +74,328 @@ const ARABIC_RE = /[؀-ۿ]/;
 
 export function isArabicText(text) {
   return typeof text === 'string' && ARABIC_RE.test(text);
+}
+
+// Plain field names for error messages — the user sees «رقم الهاتف»,
+// never a raw field name or ID (standing rule: no raw IDs in the UI).
+export const FIELD_LABELS = {
+  ar: {
+    phone: 'رقم الهاتف', receiver_phone: 'رقم هاتف المستلم',
+    sender_phone: 'رقم هاتف المرسل', password: 'كلمة المرور',
+    new_password: 'كلمة المرور الجديدة',
+    new_password_confirmation: 'تأكيد كلمة المرور الجديدة',
+    password_confirmation: 'تأكيد كلمة المرور',
+    current_password: 'كلمة المرور الحالية',
+    full_name: 'الاسم الكامل', name: 'الاسم', name_ar: 'الاسم بالعربية',
+    name_en: 'الاسم بالإنجليزية', email: 'البريد الإلكتروني',
+    identity_number: 'رقم الهوية', identity_type: 'نوع الهوية',
+    identity_expiry_date: 'تاريخ انتهاء الهوية',
+    identity_front_image: 'صورة الهوية (الوجه الأمامي)',
+    identity_back_image: 'صورة الهوية (الوجه الخلفي)',
+    employee_number: 'الرقم الوظيفي', code: 'الرمز',
+    verification_code: 'رمز التحقق', otp: 'رمز التحقق',
+    branch_id: 'الفرع', branch: 'الفرع', job_id: 'الوظيفة', job: 'الوظيفة',
+    city_id: 'المدينة', city: 'المدينة', district_id: 'المديرية',
+    district: 'المديرية', user_id: 'المستخدم', customer_id: 'العميل',
+    courier_id: 'المندوب', driver_id: 'السائق', vehicle_id: 'المركبة',
+    vehicle_type_id: 'نوع المركبة', plate_number: 'رقم اللوحة',
+    tracking_number: 'رقم الشحنة', shipment_id: 'الشحنة',
+    parcel_type_id: 'نوع الطرد', price: 'السعر', weight: 'الوزن',
+    file: 'الملف', image: 'الصورة', content_type: 'صيغة الصورة',
+    file_size: 'حجم الصورة', gender: 'الجنس', role: 'الدور',
+    status: 'الحالة', date: 'التاريخ', start_date: 'تاريخ البدء',
+    end_date: 'تاريخ الانتهاء', weekday: 'اليوم', title: 'العنوان',
+    address: 'العنوان', receiver_name: 'اسم المستلم',
+    sender_name: 'اسم المرسل', device_id: 'الجهاز',
+  },
+  en: {
+    phone: 'Phone number', receiver_phone: 'Receiver phone number',
+    sender_phone: 'Sender phone number', password: 'Password',
+    new_password: 'New password',
+    new_password_confirmation: 'New password confirmation',
+    password_confirmation: 'Password confirmation',
+    current_password: 'Current password',
+    full_name: 'Full name', name: 'Name', name_ar: 'Arabic name',
+    name_en: 'English name', email: 'Email',
+    identity_number: 'Identity number', identity_type: 'Identity type',
+    identity_expiry_date: 'Identity expiry date',
+    identity_front_image: 'Identity photo (front)',
+    identity_back_image: 'Identity photo (back)',
+    employee_number: 'Employee number', code: 'Code',
+    verification_code: 'Verification code', otp: 'Verification code',
+    branch_id: 'Branch', branch: 'Branch', job_id: 'Job', job: 'Job',
+    city_id: 'City', city: 'City', district_id: 'District',
+    district: 'District', user_id: 'User', customer_id: 'Customer',
+    courier_id: 'Courier', driver_id: 'Driver', vehicle_id: 'Vehicle',
+    vehicle_type_id: 'Vehicle type', plate_number: 'Plate number',
+    tracking_number: 'Shipment number', shipment_id: 'Shipment',
+    parcel_type_id: 'Parcel type', price: 'Price', weight: 'Weight',
+    file: 'File', image: 'Image', content_type: 'Image format',
+    file_size: 'Image size', gender: 'Gender', role: 'Role',
+    status: 'Status', date: 'Date', start_date: 'Start date',
+    end_date: 'End date', weekday: 'Day', title: 'Title',
+    address: 'Address', receiver_name: 'Receiver name',
+    sender_name: 'Sender name', device_id: 'Device',
+  },
+};
+
+export function fieldLabel(field, lang) {
+  if (!field || typeof field !== 'string') return null;
+  const labels = FIELD_LABELS[lang === 'en' ? 'en' : 'ar'];
+  // Nested keys (items.0.phone) name their last segment.
+  const key = field.split('.').filter((part) => !/^\d+$/.test(part)).pop();
+  return labels[key] || null;
+}
+
+const FIELD_TEXT_HINTS = [
+  [/identity\s*front|front\s*identity|الوجه الأمامي/i, 'identity_front_image'],
+  [/identity\s*back|back\s*identity|الوجه الخلفي/i, 'identity_back_image'],
+  [/identity\s*number|رقم الهوية/i, 'identity_number'],
+  [/employee\s*number|الرقم الوظيفي/i, 'employee_number'],
+  [/plate\s*number|رقم اللوحة/i, 'plate_number'],
+  [/tracking\s*number|رقم الشحنة/i, 'tracking_number'],
+  [/e-?mail|البريد الإلكتروني/i, 'email'],
+  [/\bphone\b|رقم الهاتف/i, 'phone'],
+  [/\bname\s*ar\b|الاسم بالعربية/i, 'name_ar'],
+  [/\bname\s*en\b|الاسم بالإنجليزية/i, 'name_en'],
+  [/\bcode\b|الرمز/i, 'code'],
+  [/\bbranch\b|الفرع/i, 'branch_id'],
+  [/\bjob\b|الوظيفة/i, 'job_id'],
+  [/\bcity\b|المدينة/i, 'city_id'],
+  [/\bdistrict\b|المديرية/i, 'district_id'],
+  [/\bname\b|الاسم/i, 'name'],
+];
+
+function inferFieldFromText(text) {
+  if (!text) return null;
+  for (const [re, field] of FIELD_TEXT_HINTS) {
+    if (re.test(text)) return field;
+  }
+  return null;
+}
+
+function firstErrorField(errors) {
+  if (!errors || typeof errors !== 'object') return null;
+  const keys = Object.keys(errors);
+  return keys.length ? keys[0] : null;
+}
+
+// A generic Arabic wording carries no field and no next step, so the
+// clearer field-named message replaces it. Anything more specific is a
+// server message and is preserved exactly as sent.
+const GENERIC_ARABIC_RE = [
+  /^(هذه القيمة|القيمة|البيانات|هذا البيان)?\s*(مستخدمة?|موجودة?|مكررة?)\s*(مسبقاً|من قبل|بالفعل)?\.?$/,
+  /^(حدث\s*)?تعارض(\s*مع بيانات موجودة)?\.?$/,
+  /^(الملف|الصورة|حجم الصورة|حجم الملف)\s*(كبير|كبيرة|أكبر من المسموح)?\s*(جداً)?\.?$/,
+  /^(صيغة|نوع)\s*(الملف|الصورة)?\s*(غير مدعومة|غير صحيحة|غير مقبولة)?\.?$/,
+  /^محاولات كثيرة(،|\s)*(حاول مرة أخرى)?\s*(بعد قليل|لاحقاً)?\.?$/,
+];
+
+function isGenericArabic(text) {
+  const value = (text || '').trim();
+  return GENERIC_ARABIC_RE.some((re) => re.test(value));
+}
+
+function mentionsFieldLabel(text, field, lang) {
+  const label = fieldLabel(field, lang);
+  if (label && text.includes(label)) return true;
+  // «رقم الهاتف» inside «صورة الهوية (الوجه الأمامي)»-style labels and
+  // other partial mentions still count as naming the field.
+  return FIELD_TEXT_HINTS.some(([re, hinted]) => hinted === field && re.test(text));
+}
+
+// --- 429 wait duration --------------------------------------------------
+// Accepts seconds (number or numeric string) or an HTTP date.
+export function parseRetryAfterSeconds(value, now = Date.now()) {
+  if (value === null || value === undefined || value === '') return null;
+  const numeric = Number(value);
+  if (Number.isFinite(numeric)) {
+    return numeric > 0 ? Math.ceil(numeric) : null;
+  }
+  const when = Date.parse(String(value));
+  if (Number.isFinite(when)) {
+    const seconds = Math.ceil((when - now) / 1000);
+    return seconds > 0 ? seconds : null;
+  }
+  return null;
+}
+
+export function retryAfterSecondsOf(err) {
+  if (!err) return null;
+  const payload = err.payload || {};
+  for (const value of [
+    err.retryAfterSeconds, payload.retry_after_seconds,
+    payload.retry_after, payload.retryAfterSeconds, payload.retryAfter,
+  ]) {
+    const seconds = parseRetryAfterSeconds(value);
+    if (seconds) return seconds;
+  }
+  return null;
+}
+
+function retrySecondsFromText(text) {
+  if (!text) return null;
+  const match = /(?:try again in|retry after|wait|انتظر|بعد)\s*(\d+)\s*(seconds?|secs?|minutes?|mins?|ثانية|ثوانٍ|ثواني|دقيقة|دقائق)/i
+    .exec(text);
+  if (!match) return null;
+  const amount = Number(match[1]);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  return /minute|min|دقيق/i.test(match[2]) ? amount * 60 : amount;
+}
+
+export function formatWaitDuration(totalSeconds, lang) {
+  const seconds = Math.max(1, Math.ceil(Number(totalSeconds) || 0));
+  if (lang === 'en') {
+    if (seconds < 60) return `${seconds} second${seconds === 1 ? '' : 's'}`;
+    const minutes = Math.floor(seconds / 60);
+    const rest = seconds % 60;
+    const head = `${minutes} minute${minutes === 1 ? '' : 's'}`;
+    return rest ? `${head} ${rest} second${rest === 1 ? '' : 's'}` : head;
+  }
+  const secondWord = (n) => (n === 1 ? 'ثانية واحدة'
+    : n === 2 ? 'ثانيتين' : n <= 10 ? `${n} ثوانٍ` : `${n} ثانية`);
+  if (seconds < 60) return secondWord(seconds);
+  if (seconds >= 3600) {
+    const hours = Math.floor(seconds / 3600);
+    const restMinutes = Math.floor((seconds % 3600) / 60);
+    const hourWord = hours === 1 ? 'ساعة واحدة'
+      : hours === 2 ? 'ساعتين'
+        : hours <= 10 ? `${hours} ساعات` : `${hours} ساعة`;
+    const minuteWord = restMinutes === 1 ? 'دقيقة واحدة'
+      : restMinutes === 2 ? 'دقيقتين'
+        : restMinutes <= 10 ? `${restMinutes} دقائق` : `${restMinutes} دقيقة`;
+    return restMinutes
+      ? `${hourWord} و${minuteWord} (${seconds} ثانية)`
+      : `${hourWord} (${seconds} ثانية)`;
+  }
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  const minuteWord = minutes === 1 ? 'دقيقة واحدة'
+    : minutes === 2 ? 'دقيقتين'
+      : minutes <= 10 ? `${minutes} دقائق` : `${minutes} دقيقة`;
+  return rest ? `${minuteWord} و${secondWord(rest)}` : `${minuteWord} (${seconds} ثانية)`;
+}
+
+function tooManyMessage(text, lang, retryAfterSeconds) {
+  const msgs = messagesFor(lang);
+  const seconds = parseRetryAfterSeconds(retryAfterSeconds)
+    || retrySecondsFromText(text);
+  if (lang !== 'en' && isArabicText(text) && !isGenericArabic(text)) {
+    // Specific Arabic server message: keep it, add the wait only when
+    // the server did not already state a duration.
+    if (seconds && !retrySecondsFromText(text) && !/\d+\s*(ثانية|دقيقة|ساعة)/.test(text)) {
+      return `${text.replace(/\.?\s*$/, '')} — انتظر ${formatWaitDuration(seconds, lang)} ثم حاول مرة أخرى.`;
+    }
+    return text;
+  }
+  if (!seconds) return msgs.tooManyAttempts;
+  return lang === 'en'
+    ? `Too many attempts — wait ${formatWaitDuration(seconds, lang)}, then try again.`
+    : `محاولات كثيرة — انتظر ${formatWaitDuration(seconds, lang)} ثم حاول مرة أخرى.`;
+}
+
+// --- duplicate / conflict / file messages -------------------------------
+function takenMessage(field, lang) {
+  const label = fieldLabel(field, lang);
+  if (lang === 'en') {
+    return label
+      ? `This value for “${label}” is already in use — enter a different one, then try again.`
+      : 'This value is already in use — enter a different one, then try again.';
+  }
+  return label
+    ? `هذه القيمة في حقل «${label}» مستخدمة مسبقاً — غيّرها ثم حاول مرة أخرى.`
+    : 'هذه القيمة مستخدمة مسبقاً — غيّرها ثم حاول مرة أخرى.';
+}
+
+const IDENTITY_FIELDS = new Set([
+  'identity_front_image', 'identity_back_image', 'content_type', 'file_size',
+]);
+
+function isIdentityField(field) {
+  return IDENTITY_FIELDS.has(field);
+}
+
+function sizeLimitFromText(text) {
+  const match = /(\d+(?:\.\d+)?)\s*(kilobytes?|kb|megabytes?|mb|كيلوبايت|ميغابايت)/i
+    .exec(text || '');
+  if (!match) return null;
+  const amount = Number(match[1]);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const isKb = /kilo|kb|كيلو/i.test(match[2]);
+  const mb = isKb ? amount / 1024 : amount;
+  return Number.isInteger(mb) ? String(mb) : String(Math.round(mb * 10) / 10);
+}
+
+function fileTooLargeMessage(field, text, lang) {
+  const label = fieldLabel(field, lang);
+  // Backend identity-image rule: at most 5 MB (IdentityImageRule).
+  const limit = sizeLimitFromText(text) || (isIdentityField(field) ? '5' : null);
+  if (lang === 'en') {
+    const what = label ? `“${label}” is too large` : 'The file is too large';
+    return limit
+      ? `${what} — choose an image no larger than ${limit} MB, then try again.`
+      : `${what} — choose a smaller file, then try again.`;
+  }
+  const what = label ? `«${label}» كبيرة جداً` : 'الملف كبير جداً';
+  return limit
+    ? `${what} — اختر صورة لا يتجاوز حجمها ${limit} ميغابايت ثم حاول مرة أخرى.`
+    : `${what} — اختر ملفاً أصغر ثم حاول مرة أخرى.`;
+}
+
+function fileTypeMessage(field, lang) {
+  const label = fieldLabel(field, lang);
+  if (lang === 'en') {
+    const what = label ? `The format of “${label}” is not supported` : 'Unsupported file format';
+    return isIdentityField(field) || field === 'image'
+      ? `${what} — choose a JPG, PNG or WebP image, then try again.`
+      : `${what} — choose a file in the required format, then try again.`;
+  }
+  const what = label ? `صيغة «${label}» غير مدعومة` : 'صيغة الملف غير مدعومة';
+  return isIdentityField(field) || field === 'image'
+    ? `${what} — اختر صورة بصيغة JPG أو PNG أو WebP ثم حاول مرة أخرى.`
+    : `${what} — اختر ملفاً بالصيغة المطلوبة ثم حاول مرة أخرى.`;
+}
+
+function conflictMessage(field, text, lang) {
+  const value = text || '';
+  if (/already claimed|claimed by another|assigned to another branch|استلمها فرع آخر|فرع آخر/i.test(value)) {
+    return lang === 'en'
+      ? 'Another branch has already claimed this shipment — refresh the list and choose another shipment.'
+      : 'هذه الشحنة استلمها فرع آخر بالفعل — حدّث القائمة واختر شحنة أخرى.';
+  }
+  if (/being processed|still processing|in progress|duplicate request|same request|idempoten|قيد التنفيذ|قيد المعالجة/i.test(value)) {
+    return lang === 'en'
+      ? 'Your previous request is still being processed — wait a moment and refresh the page before retrying, so it is not sent twice.'
+      : 'طلبك السابق ما زال قيد التنفيذ — انتظر لحظات وحدّث الصفحة قبل إعادة المحاولة حتى لا يتكرر الطلب.';
+  }
+  if (/pending approval|not (yet )?approved|بانتظار الموافقة|غير معتمد/i.test(value)) {
+    return lang === 'en'
+      ? 'This device is not approved yet — approve it first, then try again.'
+      : 'هذا الجهاز غير معتمد بعد — اعتمده أولاً ثم حاول مرة أخرى.';
+  }
+  if (/duplicate|already (exists|taken|in use)|unique|مكرر|مستخدمة? مسبقاً|موجودة? مسبقاً/i.test(value)) {
+    return takenMessage(field || inferFieldFromText(value), lang);
+  }
+  if (/already (assigned|suspended|active|delivered|cancelled|canceled|confirmed|completed|done)|بالفعل/i.test(value)) {
+    const label = fieldLabel(field, lang);
+    if (lang === 'en') {
+      return label
+        ? `“${label}” is already in this state — refresh the page and review its current state before retrying.`
+        : 'This item is already in this state — refresh the page and review its current state before retrying.';
+    }
+    return label
+      ? `«${label}» في هذه الحالة بالفعل — حدّث الصفحة وراجع حالته الحالية قبل إعادة المحاولة.`
+      : 'هذا العنصر في هذه الحالة بالفعل — حدّث الصفحة وراجع حالته الحالية قبل إعادة المحاولة.';
+  }
+  const label = fieldLabel(field, lang);
+  if (lang === 'en') {
+    return label
+      ? `This conflicts with the existing value for “${label}” — refresh the page, review it, then try again.`
+      : messagesFor(lang).conflict;
+  }
+  return label
+    ? `حدث تعارض في حقل «${label}» مع بيانات موجودة — حدّث الصفحة وراجع هذا الحقل ثم حاول مرة أخرى.`
+    : messagesFor(lang).conflict;
 }
 
 const CREDENTIALS_CODES = new Set([
@@ -91,7 +427,10 @@ const PATTERNS = {
   server: /server error|internal error|خطأ في الخادم/i,
   validation: /given data was invalid|validation (failed|error)|البيانات المدخلة غير صحيحة/i,
   required: /is required|required field|هذا الحقل مطلوب|مطلوب$/i,
-  taken: /has already been taken|already (exists|taken|in use)|مستخدمة? مسبقاً|موجود مسبقاً/i,
+  taken: /has already been taken|already (exists|taken|in use)|duplicate|unique constraint|مستخدمة? مسبقاً|موجودة? مسبقاً|مكررة?/i,
+  conflict: /conflict|already (claimed|assigned|suspended|active|delivered|cancelled|canceled|confirmed|completed)|being processed|still processing|pending approval|تعارض/i,
+  fileTooLarge: /too large|greater than \d+\s*(kilobytes?|megabytes?)|exceeds? (the )?(maximum )?(file )?size|payload too large|حجم[^.]*?(كبير|أكبر|يتجاوز)|أكبر من \d+\s*(ميغابايت|كيلوبايت)/i,
+  fileType: /file of type|must be an? (image|file)|mimes?|unsupported (file )?(type|format|media)|صيغة[^.]*?(غير مدعومة|غير صحيحة)|نوع الملف/i,
   invalidValue: /must be|is invalid|invalid format|does not match the format|يجب أن/i,
 };
 
@@ -99,19 +438,24 @@ function classify(text, status, code) {
   const normalizedCode = typeof code === 'string' ? code.trim().toLowerCase() : '';
   if (CREDENTIALS_CODES.has(normalizedCode)) return 'credentials';
   if (SUSPENDED_CODES.has(normalizedCode)) return 'suspended';
-  if (normalizedCode === 'too_many_attempts' || normalizedCode === 'throttled') return 'tooManyAttempts';
+  if (normalizedCode === 'too_many_attempts' || normalizedCode === 'throttled'
+    || normalizedCode.startsWith('too_many_')) return 'tooManyAttempts';
+  if (normalizedCode === 'conflict' || normalizedCode.endsWith('_conflict')) return 'conflict';
   if (normalizedCode === 'network_error' || status === 0) return 'network';
   const value = typeof text === 'string' ? text : '';
   // Suspended before credentials: it is only revealed after the backend
   // has accepted the credentials, and its wording must win if both appear.
   for (const kind of ['suspended', 'credentials', 'network', 'tooManyAttempts',
-    'sessionExpired', 'forbidden', 'validation', 'taken', 'required',
-    'invalidValue', 'server', 'notFound']) {
+    'fileTooLarge', 'fileType', 'sessionExpired', 'forbidden', 'validation',
+    'taken', 'conflict', 'required', 'invalidValue', 'server', 'notFound']) {
     if (value && PATTERNS[kind].test(value)) return kind;
   }
   if (status === 401) return 'sessionExpired';
   if (status === 403) return 'forbidden';
   if (status === 404) return 'notFound';
+  if (status === 409) return 'conflict';
+  if (status === 413) return 'fileTooLarge';
+  if (status === 415) return 'fileType';
   if (status === 422) return 'validation';
   if (status === 429) return 'tooManyAttempts';
   if (status >= 500) return 'server';
@@ -123,11 +467,48 @@ function messagesFor(lang) {
 }
 
 // Localize one backend message for display. `fallback` is used (already
-// localized by the caller) when nothing better can be derived.
-export function localizeApiMessage(message, lang, { status, code, fallback } = {}) {
+// localized by the caller) when nothing better can be derived. `field` /
+// `errors` let duplicate and conflict errors name the field, and
+// `retryAfterSeconds` lets a 429 state the wait.
+export function localizeApiMessage(message, lang, {
+  status, code, fallback, field, errors, retryAfterSeconds,
+} = {}) {
   const msgs = messagesFor(lang);
   const text = typeof message === 'string' ? message.trim() : '';
   const kind = classify(text, status, code);
+  const resolvedField = field || firstErrorField(errors)
+    || inferFieldFromText(text);
+  const arabicSpecific = lang !== 'en' && isArabicText(text)
+    && !isGenericArabic(text);
+
+  // 429: always state the wait when the server gave one.
+  if (status === 429 || kind === 'tooManyAttempts') {
+    return tooManyMessage(text, lang, retryAfterSeconds);
+  }
+  // File size/type (incl. identity photos): name the photo and the fix.
+  if (status === 413 || kind === 'fileTooLarge') {
+    if (arabicSpecific && /\d|ميغابايت|كيلوبايت|أصغر/.test(text)) return text;
+    return fileTooLargeMessage(resolvedField, text, lang);
+  }
+  if (status === 415 || kind === 'fileType') {
+    if (arabicSpecific && /JPG|PNG|WebP/i.test(text)) return text;
+    return fileTypeMessage(resolvedField, lang);
+  }
+  // 409 conflicts and duplicate values: name the field in plain Arabic.
+  // A specific Arabic server message is preserved exactly; a generic one
+  // is replaced by the field-named wording.
+  const conflictLike = status === 409 || kind === 'conflict'
+    || /being processed|still processing|already claimed/i.test(text);
+  if (conflictLike) {
+    if (arabicSpecific) return text;
+    return conflictMessage(resolvedField, text, lang);
+  }
+  if (kind === 'taken') {
+    if (arabicSpecific && (!resolvedField
+      || mentionsFieldLabel(text, resolvedField, lang))) return text;
+    if (arabicSpecific && !resolvedField) return text;
+    return takenMessage(resolvedField, lang);
+  }
 
   if (lang === 'en') {
     // Known login cases map to English even when the backend sent Arabic;
@@ -145,12 +526,18 @@ export function localizeApiMessage(message, lang, { status, code, fallback } = {
   // replaced by a generic Arabic message — never shown raw.
   if (kind === 'credentials') return msgs.credentials;
   if (isArabicText(text)) return text;
+  if (kind === 'required' && resolvedField) {
+    const label = fieldLabel(resolvedField, lang);
+    if (label) return `حقل «${label}» مطلوب`;
+  }
   if (kind && msgs[kind]) return msgs[kind];
   return fallback || msgs.generic;
 }
 
-// Localize a Laravel-style { field: [messages] } errors object.
-export function localizeFieldErrors(errors, lang) {
+// Localize a Laravel-style { field: [messages] } errors object. Every
+// message is localized WITH its field, so a duplicate names the field
+// («رقم الهاتف») and an identity-photo error names the side and the fix.
+export function localizeFieldErrors(errors, lang, { retryAfterSeconds } = {}) {
   if (!errors || typeof errors !== 'object') return null;
   const msgs = messagesFor(lang);
   const out = {};
@@ -159,19 +546,29 @@ export function localizeFieldErrors(errors, lang) {
     out[field] = items.map((item) => {
       const text = typeof item === 'string' ? item.trim() : '';
       const kind = classify(text);
+      if (kind === 'tooManyAttempts') {
+        return tooManyMessage(text, lang, retryAfterSeconds);
+      }
       if (kind === 'credentials') return msgs.credentials;
       if (kind === 'suspended') {
         return lang !== 'en' && isArabicText(text) ? text : msgs.suspended;
       }
-      if (lang === 'en') return text || msgs.invalidValue;
-      if (isArabicText(text)) return text;
-      if (kind === 'required') {
+      if (kind === 'required' && lang !== 'en' && !isArabicText(text)) {
         if (field === 'phone') return msgs.phoneRequired;
-        if (['password', 'new_password', 'new_password_confirmation', 'current_password'].includes(field)) return msgs.passwordRequired;
-        return msgs.required;
+        if (['password', 'new_password', 'new_password_confirmation',
+          'current_password'].includes(field)) return msgs.passwordRequired;
       }
-      if (kind && msgs[kind]) return msgs[kind];
-      return msgs.invalidValue;
+      const localized = localizeApiMessage(text, lang, { field });
+      // An unknown English validation message must not leak raw, and
+      // must not collapse to a bare generic either: name the field.
+      if (lang !== 'en' && text && !isArabicText(text)
+        && localized === msgs.generic) {
+        const label = fieldLabel(field, lang);
+        return label
+          ? `قيمة حقل «${label}» غير صحيحة — راجع هذا الحقل ثم حاول مرة أخرى.`
+          : msgs.invalidValue;
+      }
+      return localized || msgs.invalidValue;
     });
   }
   return Object.keys(out).length ? out : null;
@@ -206,11 +603,12 @@ export function loginErrorPresentation(err, lang, fallback) {
   const msgs = messagesFor(lang);
   const loginFallback = fallback || msgs.loginFallback;
 
+  const retryAfterSeconds = retryAfterSecondsOf(err);
   if (err?.code === 'ROLE_NOT_ALLOWED') {
     const message = lang === 'en'
       ? (err.messageEn || msgs.roleNotAllowed)
       : (isArabicText(err.message) ? err.message : msgs.roleNotAllowed);
-    return { message, fieldErrors: null };
+    return { message, fieldErrors: null, retryAfterSeconds: null };
   }
 
   const status = typeof err?.status === 'number' ? err.status : null;
@@ -223,34 +621,51 @@ export function loginErrorPresentation(err, lang, fallback) {
     const arabic = texts.find((text) => isArabicText(text) && PATTERNS.suspended.test(text));
     return {
       message: lang !== 'en' && arabic ? arabic : msgs.suspended,
-      fieldErrors: null,
+      fieldErrors: null, retryAfterSeconds: null,
     };
   }
   if (kind === 'credentials' || status === 401) {
-    return { message: msgs.credentials, fieldErrors: null };
+    return { message: msgs.credentials, fieldErrors: null, retryAfterSeconds: null };
   }
   if (kind === 'network' || status === 0) {
-    return { message: msgs.network, fieldErrors: null };
+    return { message: msgs.network, fieldErrors: null, retryAfterSeconds: null };
   }
   if (kind === 'tooManyAttempts' || status === 429) {
-    return { message: msgs.tooManyAttempts, fieldErrors: null };
+    return {
+      message: tooManyMessage(texts[0] || '', lang, retryAfterSeconds),
+      fieldErrors: null, retryAfterSeconds,
+    };
+  }
+  if (status === 409 || kind === 'conflict' || kind === 'taken') {
+    return {
+      message: localizeApiMessage(texts[0] || '', lang, {
+        status, code, errors: err?.errors,
+      }),
+      fieldErrors: localizeFieldErrors(err?.errors, lang, { retryAfterSeconds }),
+      retryAfterSeconds: null,
+    };
   }
   if (status >= 500 || kind === 'server') {
-    return { message: msgs.server, fieldErrors: null };
+    return { message: msgs.server, fieldErrors: null, retryAfterSeconds: null };
   }
   if (status === 422 || (err?.errors && Object.keys(err.errors).length)) {
     return {
       message: msgs.validation,
-      fieldErrors: localizeFieldErrors(err.errors, lang),
+      fieldErrors: localizeFieldErrors(err.errors, lang, { retryAfterSeconds }),
+      retryAfterSeconds,
     };
   }
   if (kind === 'forbidden' || status === 403) {
-    return { message: msgs.forbidden, fieldErrors: null };
+    return { message: msgs.forbidden, fieldErrors: null, retryAfterSeconds: null };
   }
   const message = localizeApiMessage(texts[0] || '', lang, {
-    status, code, fallback: loginFallback,
+    status, code, fallback: loginFallback, errors: err?.errors,
+    retryAfterSeconds,
   });
-  return { message, fieldErrors: localizeFieldErrors(err?.errors, lang) };
+  return {
+    message, fieldErrors: localizeFieldErrors(err?.errors, lang, { retryAfterSeconds }),
+    retryAfterSeconds,
+  };
 }
 
 // This console is Arabic-only (no language toggle), so every API error is

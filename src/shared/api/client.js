@@ -11,7 +11,7 @@
 import {
   ACCOUNT_SUSPENDED_EVENT, API_ERROR_MESSAGES, currentUiLang,
   isAccountSuspendedError, localizeApiMessage, localizeFieldErrors,
-  markAccountSuspendedNotice,
+  markAccountSuspendedNotice, parseRetryAfterSeconds, retryAfterSecondsOf,
 } from '../../utils/apiErrors';
 
 import {
@@ -26,13 +26,35 @@ const LS_REFRESH = 'yb_refresh_token';
 const LS_USER = 'yb_user';
 
 export class ApiError extends Error {
-  constructor(status, message, errors = null, payload = null, code = null) {
+  constructor(status, message, errors = null, payload = null, code = null,
+    retryAfterSeconds = null) {
     super(message);
     this.status = status;
     this.errors = errors; // { field: [messages] } for 422 responses
     this.payload = payload;
     this.code = code; // backend machine code when provided (code/error_code)
+    // 429 wait, in seconds, when the server stated one (Retry-After
+    // header, X-RateLimit-Reset, or retry_after_seconds in the body).
+    this.retryAfterSeconds = retryAfterSeconds;
   }
+}
+
+// How long a 429 asks the user to wait, from every place the backend
+// states it: body retry_after_seconds, the Retry-After header (seconds
+// or an HTTP date), or Laravel's X-RateLimit-Reset epoch timestamp.
+function retryAfterFromResponse(res, json) {
+  const fromBody = retryAfterSecondsOf({ payload: json });
+  if (fromBody) return fromBody;
+  const header = parseRetryAfterSeconds(res.headers?.get?.('Retry-After'));
+  if (header) return header;
+  const reset = Number(res.headers?.get?.('X-RateLimit-Reset'));
+  if (Number.isFinite(reset) && reset > 0) {
+    // Epoch seconds (Laravel) — tolerate epoch milliseconds too.
+    const resetMs = reset > 1e12 ? reset : reset * 1000;
+    const seconds = Math.ceil((resetMs - Date.now()) / 1000);
+    if (seconds > 0) return seconds;
+  }
+  return null;
 }
 
 // Set once a mid-session suspension has been handled, so parallel failing
@@ -103,9 +125,12 @@ async function rawRequest(path, { method = 'GET', body, form, auth = true, idemp
     const code = typeof json?.code === 'string' ? json.code
       : typeof json?.error_code === 'string' ? json.error_code
         : typeof json?.error === 'string' ? json.error : null;
+    const retryAfterSeconds = retryAfterFromResponse(res, json);
     const message = localizeApiMessage(json?.message || '', lang, {
       status: res.status,
       code,
+      errors: json?.errors,
+      retryAfterSeconds,
       fallback: res.status >= 500
         ? API_ERROR_MESSAGES[lang].server
         : API_ERROR_MESSAGES[lang].generic,
@@ -127,7 +152,9 @@ async function rawRequest(path, { method = 'GET', body, form, auth = true, idemp
       );
     }
     throw new ApiError(
-      res.status, message, localizeFieldErrors(json?.errors, lang), json, code,
+      res.status, message,
+      localizeFieldErrors(json?.errors, lang, { retryAfterSeconds }), json, code,
+      retryAfterSeconds,
     );
   }
   return json;
