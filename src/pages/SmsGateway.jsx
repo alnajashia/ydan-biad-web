@@ -268,10 +268,6 @@ export default function SmsGateway() {
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState(null);
 
-  const [testPhone, setTestPhone] = useState('');
-  const [testBody, setTestBody] = useState('');
-  const [sendingTest, setSendingTest] = useState(false);
-
   const liveRevisionRef = useRef(null);
   const liveBusyRef = useRef(false);
 
@@ -349,24 +345,6 @@ export default function SmsGateway() {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [loadAll]);
-
-  const handleSendTest = async (e) => {
-    e.preventDefault();
-    if (!testPhone.trim() || sendingTest) return;
-    setSendingTest(true);
-    setError(null);
-    setNotice(null);
-    try {
-      await smsGatewayApi.sendTest({ phone: testPhone.trim(), body: testBody.trim() || undefined });
-      setNotice(tr('أُضيفت الرسالة التجريبية، وستصل إلى الرقم خلال لحظات إذا كان هاتف الإرسال يعمل.', 'Test message added; it should arrive within moments if the sending phone is on.'));
-      setTestBody('');
-      await loadAll(true);
-    } catch (err) {
-      setError(err?.message ? err : new Error(tr('تعذر إرسال الرسالة التجريبية، تأكد من الرقم وحاول مرة أخرى.', 'Could not send the test message; check the number and try again.')));
-    } finally {
-      setSendingTest(false);
-    }
-  };
 
   const handleRetry = async (id) => {
     if (retryingId) return;
@@ -565,37 +543,6 @@ export default function SmsGateway() {
             </table>
           </div>
         )}
-      </div>
-
-      <div style={{ marginBottom: 16 }}>
-        <form onSubmit={handleSendTest} className="card">
-          <h2 className="fy-card-title ui-card-heading">{tr('تجربة الإرسال', 'Try sending')}</h2>
-          <div className="page-sub" style={{ marginBottom: 12 }}>
-            {tr('أرسل رسالة إلى رقمك للتأكد أن كل شيء يعمل.', 'Send a message to your own number to make sure everything works.')}
-          </div>
-          <Field label={tr('رقم الهاتف', 'Phone number')} hint={tr('رقم يمني من 9 أرقام يبدأ بـ 7، مثال: 771234567', 'A 9-digit Yemeni number starting with 7, e.g. 771234567')}>
-            <input
-              type="tel"
-              inputMode="numeric"
-              className="form-control shadow-none"
-              placeholder="771234567"
-              value={testPhone}
-              onChange={(e) => setTestPhone(e.target.value)}
-              required
-            />
-          </Field>
-          <Field label={tr('نص الرسالة (اختياري)', 'Message text (optional)')} hint={tr('اتركه فارغاً وستُرسل رسالة تجريبية جاهزة.', 'Leave it empty and a ready-made test message will be sent.')}>
-            <textarea
-              rows={3}
-              className="form-control shadow-none"
-              value={testBody}
-              onChange={(e) => setTestBody(e.target.value)}
-            />
-          </Field>
-          <button type="submit" className="btn primary" disabled={sendingTest || !testPhone.trim() || settings?.connection_blocked} style={{ marginTop: 16 }}>
-            {sendingTest ? tr('جارٍ الإرسال…', 'Sending…') : tr('إرسال الرسالة التجريبية', 'Send test message')}
-          </button>
-        </form>
       </div>
 
       <div className="card">
