@@ -15,6 +15,9 @@ export default defineConfig({
           if (id.includes('lucide-react')) return 'icons';
           if (id.includes('leaflet')) return 'leaflet';
           if (id.includes('bootstrap')) return 'bootstrap';
+          // Own chunk: only dynamically imported by LottieAnimation, so
+          // pages without an animation never download the player.
+          if (id.includes('lottie-web')) return 'lottie';
           return 'vendor';
         },
       },

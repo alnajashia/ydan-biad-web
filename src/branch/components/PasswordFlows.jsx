@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { authApi } from '../api/endpoints';
 import { Field } from './ui';
 import { PasswordInput } from './inputs';
+import LottieAnimation from '../../components/LottieAnimation';
+import successAnimation from '../../assets/lottie/success_confirmation.json';
+import phoneAnimation from '../../assets/lottie/phone_verification.json';
 
 // Forgot-password flow (Ahmed 2026-12-17): phone -> SMS code + new
 // password. The code is stored in sms_messages (sending is a later
@@ -50,6 +53,7 @@ export function ForgotPasswordForm({ onBack }) {
   if (done) {
     return (
       <div className="fy-card">
+        <LottieAnimation animationData={successAnimation} loop={false} style={{ width: 150 }} />
         <div className="alert ok">تم تغيير كلمة المرور بنجاح، يمكنك تسجيل الدخول الآن.</div>
         <button type="button" className="btn primary w-100 py-2" onClick={onBack}>العودة لتسجيل الدخول</button>
       </div>
@@ -74,6 +78,7 @@ export function ForgotPasswordForm({ onBack }) {
   ) : (
     <form className="fy-card" onSubmit={reset}>
       {error && <div className="alert error">{error}</div>}
+      <LottieAnimation animationData={phoneAnimation} style={{ width: 120 }} />
       <div className="alert ok">أُرسل رمز التحقق برسالة SMS إلى رقمك.</div>
       <Field label="رمز التحقق" name="code" errors={errors}>
         <input name="code" className="form-control shadow-none" value={code}
@@ -126,7 +131,12 @@ export function ChangePasswordForm() {
 
   return (
     <form onSubmit={submit}>
-      {done && <div className="alert ok">تم تغيير كلمة المرور بنجاح.</div>}
+      {done && (
+        <>
+          <LottieAnimation animationData={successAnimation} loop={false} style={{ width: 110 }} />
+          <div className="alert ok">تم تغيير كلمة المرور بنجاح.</div>
+        </>
+      )}
       {error && <div className="alert error">{error}</div>}
       <Field label="كلمة المرور الحالية" name="current_password" errors={errors}>
         <PasswordInput name="current_password" value={current} onChange={(e) => setCurrent(e.target.value)}

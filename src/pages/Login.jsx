@@ -5,6 +5,8 @@ import { Field } from '../components/ui';
 import { PasswordInput } from '../components/fields';
 import { useLang } from '../i18n/LanguageContext';
 import { ForgotPasswordForm } from '../components/PasswordFlows';
+import LottieAnimation from '../components/LottieAnimation';
+import deliveryAnimation from '../assets/lottie/onboarding_delivery.json';
 import {
   ACCOUNT_SUSPENDED_EVENT, API_ERROR_MESSAGES, consumeAccountSuspendedNotice,
   loginErrorPresentation,
@@ -67,15 +69,19 @@ export default function Login() {
         <span>{t('switchLangBadge')}</span>
       </button>
 
-      <div className="login-card">
-        <div className="brand">
-          <img src="/logo-ydan-biad.png" alt={t('brandFull')} className="logo-img" />
-          <div className="logo">{t('brandFull')}</div>
-          <div className="fy-text-secondary" style={{ fontSize: '0.86rem' }}>
-            {t('login.subtitle')}
+      <div className="login-shell">
+        <section className="login-hero">
+          <LottieAnimation animationData={deliveryAnimation} className="login-hero-anim" />
+          <div className="brand">
+            <img src="/logo-ydan-biad.png" alt={t('brandFull')} className="logo-img" />
+            <div className="logo">{t('brandFull')}</div>
+            <div className="fy-text-secondary" style={{ fontSize: '0.86rem' }}>
+              {t('login.subtitle')}
+            </div>
           </div>
-        </div>
+        </section>
 
+        <div className="login-card">
         {forgot ? <ForgotPasswordForm onBack={() => setForgot(false)} /> : (
         <form className="fy-card" onSubmit={submit}>
           {error && <div className="alert error">{error}</div>}
@@ -115,6 +121,7 @@ export default function Login() {
           </button>
         </form>
         )}
+        </div>
       </div>
     </div>
   );
