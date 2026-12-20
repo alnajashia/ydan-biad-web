@@ -2418,3 +2418,93 @@ a:focus-visible {
   .toolbar .ui-search-field { flex: 1 1 100%; }
   .toolbar .btn { flex: 1 1 auto; }
 }
+
+/* ==========================================================================
+   Modern switch (messages page) — flat brand colours, pill track,
+   sliding knob, clear on/off state. No gradients.
+   ========================================================================== */
+.ui-switch-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.ui-switch {
+  flex: 0 0 auto;
+  position: relative;
+  width: 52px;
+  height: 30px;
+  margin-top: 2px;
+  padding: 0;
+  border: 1px solid var(--fy-border-strong);
+  border-radius: 999px;
+  background: var(--fy-border-strong);
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+.ui-switch.is-on {
+  background: var(--fy-brand-primary);
+  border-color: var(--fy-brand-primary);
+}
+.ui-switch-knob {
+  position: absolute;
+  top: 2px;
+  inset-inline-start: 2px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+  transition: transform 0.18s ease;
+}
+[dir='rtl'] .ui-switch.is-on .ui-switch-knob { transform: translateX(-22px); }
+[dir='ltr'] .ui-switch.is-on .ui-switch-knob { transform: translateX(22px); }
+.ui-switch:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(253, 92, 1, 0.22);
+}
+.ui-switch:active .ui-switch-knob { width: 28px; }
+.ui-switch-text { min-width: 0; }
+.ui-switch-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-weight: 700;
+  color: var(--fy-text-primary);
+  cursor: pointer;
+  margin-bottom: 2px;
+}
+.ui-switch-state {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--fy-border-color);
+  color: var(--fy-text-secondary);
+}
+.ui-switch-state.is-on {
+  background: var(--fy-brand-primary-soft);
+  color: var(--fy-brand-text);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-switch, .ui-switch-knob { transition: none; }
+}
+
+/* Uniform width for table action-column buttons, system-wide:
+   every text button in a table cell shares one minimum width and
+   padding so rows line up; icon-only buttons keep their square size. */
+table.tbl td .btn:not(.icon-only),
+.table td .btn:not(.icon-only) {
+  min-width: 96px;
+  padding-inline: 14px;
+  text-align: center;
+  white-space: nowrap;
+  justify-content: center;
+}
+table.tbl td .btn.icon-only,
+.table td .btn.icon-only {
+  min-width: 0;
+}
+table.tbl.perm-table .perm-actions .btn {
+  min-width: 0;
+}
