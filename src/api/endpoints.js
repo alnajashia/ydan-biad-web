@@ -53,6 +53,8 @@ export const permissionsApi = {
   saveForUser: (id, overrides) => api(`/admin/users/${id}/permissions`, { method: 'PUT', body: { overrides } }),
   forJob: (id) => api(`/admin/jobs/${id}/permissions`),
   saveForJob: (id, overrides) => api(`/admin/jobs/${id}/permissions`, { method: 'PUT', body: { overrides } }),
+  forRole: (role) => api(`/admin/roles/${role}/permissions`),
+  saveForRole: (role, permissions) => api(`/admin/roles/${role}/permissions`, { method: 'PUT', body: { permissions } }),
   mine: () => api('/me/permissions'),
 };
 

@@ -7,7 +7,7 @@ import { Empty, ErrorBox, Field, Modal, Pagination, Select, Spinner, optionsFrom
 import { DatePicker, IdentityUpload, PasswordInput } from '../components/fields';
 import { useLang } from '../i18n/LanguageContext';
 import { GENDERS, IDENTITY_TYPES, ROLES, USER_STATUSES, fmtDate, fmtDateTime, label, statusBadgeClass } from '../utils/labels';
-import { RoleDefaultsSection, UserPermissionsModal } from './UserPermissions';
+import { UserPermissionsModal } from './UserPermissions';
 
 function addressBody(a) {
   return {
@@ -166,7 +166,6 @@ export default function Users() {
         <Pagination meta={meta} onPage={setPage} />
       </div>
 
-      <RoleDefaultsSection />
 
       {showCreate && (
         <CreateUserModal
