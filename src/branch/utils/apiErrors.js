@@ -41,6 +41,7 @@ export const API_ERROR_MESSAGES = {
     forbidden: 'غير مصرّح لك بتنفيذ هذا الإجراء',
     notFound: 'العنصر المطلوب غير موجود',
     server: 'حدث خطأ في الخادم، حاول مرة أخرى لاحقاً',
+    serviceUnavailable: 'الخادم غير متاح مؤقتاً (قيد الصيانة أو إعادة التشغيل)، حاول مرة أخرى بعد قليل',
     generic: 'حدث خطأ، حاول مرة أخرى',
     loginFallback: 'تعذر تسجيل الدخول',
     roleNotAllowed: 'هذا الحساب غير مصرّح له باستخدام هذه اللوحة.',
@@ -64,6 +65,7 @@ export const API_ERROR_MESSAGES = {
     forbidden: 'You are not authorized to perform this action',
     notFound: 'The requested item was not found',
     server: 'A server error occurred, please try again later',
+    serviceUnavailable: 'The server is temporarily unavailable. Please try again shortly.',
     generic: 'An error occurred, please try again',
     loginFallback: 'Unable to sign in',
     roleNotAllowed: 'This account is not authorized to use this console.',
@@ -458,6 +460,7 @@ function classify(text, status, code) {
   if (status === 415) return 'fileType';
   if (status === 422) return 'validation';
   if (status === 429) return 'tooManyAttempts';
+  if (status === 502 || status === 503 || status === 504) return 'serviceUnavailable';
   if (status >= 500) return 'server';
   return null;
 }
@@ -484,6 +487,12 @@ export function localizeApiMessage(message, lang, {
   // 429: always state the wait when the server gave one.
   if (status === 429 || kind === 'tooManyAttempts') {
     return tooManyMessage(text, lang, retryAfterSeconds);
+  }
+  // 502/503/504: server temporarily unavailable (maintenance/restart) —
+  // say so plainly instead of a generic server error or raw proxy text.
+  if (status === 502 || status === 503 || status === 504
+    || kind === 'serviceUnavailable') {
+    return msgs.serviceUnavailable;
   }
   // File size/type (incl. identity photos): name the photo and the fix.
   if (status === 413 || kind === 'fileTooLarge') {
@@ -642,6 +651,13 @@ export function loginErrorPresentation(err, lang, fallback) {
         status, code, errors: err?.errors,
       }),
       fieldErrors: localizeFieldErrors(err?.errors, lang, { retryAfterSeconds }),
+      retryAfterSeconds: null,
+    };
+  }
+  if (status === 502 || status === 503 || status === 504
+    || kind === 'serviceUnavailable') {
+    return {
+      message: msgs.serviceUnavailable, fieldErrors: null,
       retryAfterSeconds: null,
     };
   }
