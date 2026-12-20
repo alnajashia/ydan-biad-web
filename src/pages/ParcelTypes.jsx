@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useFetch, pageOf } from '../hooks/useFetch';
 import { parcelTypesApi, parcelTypeRequestsApi } from '../api/endpoints';
 import { Empty, ErrorBox, Field, Modal, Pagination, Select, Spinner, optionsFrom } from '../components/ui';
@@ -14,9 +14,22 @@ export default function ParcelTypes() {
   const [actionError, setActionError] = useState(null);
   const [form, setForm] = useState(null); // null | {} (new) | type (edit)
   const [busyId, setBusyId] = useState(null);
+  const [search, setSearch] = useState('');
+  const [codeFilter, setCodeFilter] = useState(''); // '' | 'with' | 'without'
 
   const types = useFetch(() => parcelTypesApi.list());
   const typeItems = types.data?.data || [];
+  const visibleTypes = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return typeItems.filter((type) => {
+      if (codeFilter === 'with' && !type.code) return false;
+      if (codeFilter === 'without' && type.code) return false;
+      if (!q) return true;
+      return [type.name_ar, type.name_en, type.code]
+        .some((v) => String(v || '').toLowerCase().includes(q));
+    });
+  }, [typeItems, search, codeFilter]);
+  const filtering = Boolean(search || codeFilter);
 
   const removeType = async (type) => {
     if (busyId) return;
@@ -45,14 +58,44 @@ export default function ParcelTypes() {
       <ErrorBox error={actionError} />
 
       <div className="toolbar ui-list-toolbar">
-        <button className="btn primary" onClick={() => setForm({})}>{tr('+ نوع طرد جديد', '+ New Parcel Type')}</button>
+        <div className="field ui-search-field">
+          <label htmlFor="parcel-type-search">{tr('بحث', 'Search')}</label>
+          <input
+            id="parcel-type-search" type="search" value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={tr('ابحث بالاسم العربي أو الإنجليزي أو الكود…', 'Search by Arabic name, English name or code…')}
+          />
+        </div>
+        <Field label={tr('الكود', 'Code')}>
+          <Select
+            name="codeFilter" value={codeFilter}
+            onChange={(e) => setCodeFilter(e.target.value)}
+            placeholder={tr('الكل', 'All')}
+            options={[
+              { value: 'with', label: tr('له كود', 'Has a code') },
+              { value: 'without', label: tr('بلا كود', 'No code') },
+            ]}
+          />
+        </Field>
+        {filtering && (
+          <button type="button" className="btn" onClick={() => { setSearch(''); setCodeFilter(''); }}>
+            {tr('مسح البحث والفلترة', 'Clear search & filters')}
+          </button>
+        )}
+        <span className="hint" role="status">
+          {tr(`النتائج: ${visibleTypes.length} من ${typeItems.length} نوع طرد`, `Results: ${visibleTypes.length} of ${typeItems.length} parcel types`)}
+        </span>
+        <button className="btn primary ui-toolbar-end" onClick={() => setForm({})}>{tr('+ نوع طرد جديد', '+ New Parcel Type')}</button>
       </div>
 
       <div className="card">
         {types.loading && <Spinner />}
         <ErrorBox error={types.error} onRetry={types.reload} />
         {!types.loading && typeItems.length === 0 && <Empty text={tr('لا توجد أنواع طرود بعد', 'No parcel types yet')} />}
-        {typeItems.length > 0 && (
+        {!types.loading && typeItems.length > 0 && visibleTypes.length === 0 && (
+          <Empty text={tr('لا أنواع طرود مطابقة لبحثك — جرّب كلمة أخرى أو امسح البحث والفلترة', 'No parcel types match your search — try another word or clear the search & filters')} />
+        )}
+        {visibleTypes.length > 0 && (
           <div className="table-wrap">
             <table className="tbl">
               <thead>
@@ -64,7 +107,7 @@ export default function ParcelTypes() {
                 </tr>
               </thead>
               <tbody>
-                {typeItems.map((type) => (
+                {visibleTypes.map((type) => (
                   <tr key={type.id}>
                     <td>{type.name_ar}</td>
                     <td>{type.name_en || '—'}</td>
@@ -210,6 +253,14 @@ function RequestsSection({ onNotice, onError, onApproved }) {
             placeholder={tr('كل الحالات', 'All Statuses')} options={optionsFrom(PARCEL_TYPE_REQUEST_STATUSES, lang)}
           />
         </Field>
+        {status && (
+          <button type="button" className="btn" onClick={() => { setStatus(''); setPage(1); }}>
+            {tr('مسح الفلترة', 'Clear filter')}
+          </button>
+        )}
+        <span className="hint" role="status">
+          {tr(`النتائج: ${meta?.total ?? items.length} طلب`, `Results: ${meta?.total ?? items.length} requests`)}
+        </span>
       </div>
 
       <div className="card">
