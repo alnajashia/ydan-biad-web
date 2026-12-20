@@ -5,8 +5,6 @@ import { Field } from '../components/ui';
 import { PasswordInput } from '../components/fields';
 import { useLang } from '../i18n/LanguageContext';
 import { ForgotPasswordForm } from '../components/PasswordFlows';
-import LottieAnimation from '../components/LottieAnimation';
-import deliveryAnimation from '../assets/lottie/onboarding_delivery.json';
 import {
   ACCOUNT_SUSPENDED_EVENT, API_ERROR_MESSAGES, consumeAccountSuspendedNotice,
   loginErrorPresentation,
@@ -71,7 +69,6 @@ export default function Login() {
 
       <div className="login-shell">
         <section className="login-hero">
-          <LottieAnimation animationData={deliveryAnimation} className="login-hero-anim" />
           <div className="brand">
             <img src="/logo-ydan-biad.png" alt={t('brandFull')} className="logo-img" />
             <div className="logo">{t('brandFull')}</div>

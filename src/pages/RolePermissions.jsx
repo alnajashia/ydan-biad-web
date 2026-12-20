@@ -176,7 +176,7 @@ export default function RolePermissions() {
               {tr('منع الكل', 'Deny All')}
             </button>
             <button type="button" className="btn primary" disabled={busy || !dirty} onClick={save}>
-              {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ الصلاحيات الافتراضية', 'Save Default Permissions')}
+              {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ', 'Save')}
             </button>
             {dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           </div>
