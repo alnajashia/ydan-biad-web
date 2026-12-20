@@ -2352,3 +2352,69 @@ a:focus-visible {
     padding-inline: 12px;
   }
 }
+
+/* ==========================================================================
+   Search & filter toolbars — compact, rounded, one identity (2026-12-20)
+   Every list toolbar system-wide (admin / branch / warehouse): smaller
+   controls, fully rounded, same flat brand colours and focus ring.
+   Presentation only.
+   ========================================================================== */
+.toolbar,
+.toolbar.ui-list-toolbar {
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.toolbar .field {
+  flex: 1 1 150px;
+  min-width: 130px;
+  margin-bottom: 0;
+}
+.toolbar .field:first-child,
+.toolbar .ui-search-field {
+  flex: 2 1 210px;
+}
+.toolbar .field label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--fy-text-secondary);
+  margin-bottom: 4px;
+}
+.toolbar input,
+.toolbar select,
+.ui-list-toolbar select {
+  width: 100%;
+  height: 36px;
+  padding: 6px 14px;
+  font-size: 0.82rem;
+  border: 1px solid var(--fy-border-strong);
+  border-radius: 999px;
+  background-color: var(--fy-bg-card);
+  color: var(--fy-text-primary);
+}
+.toolbar input:focus,
+.toolbar select:focus {
+  outline: none;
+  border-color: var(--fy-brand-primary);
+  box-shadow: 0 0 0 3px rgba(253, 92, 1, 0.14);
+}
+.toolbar .btn {
+  height: 36px;
+  padding: 6px 16px;
+  font-size: 0.82rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+.toolbar .hint {
+  font-size: 0.76rem;
+  padding-bottom: 9px;
+}
+@media (max-width: 700px) {
+  .toolbar .field { flex: 1 1 42%; min-width: 120px; }
+  .toolbar .field:first-child,
+  .toolbar .ui-search-field { flex: 1 1 100%; }
+  .toolbar .btn { flex: 1 1 auto; }
+}
