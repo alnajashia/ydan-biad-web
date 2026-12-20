@@ -2489,3 +2489,22 @@ a:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .ui-switch, .ui-switch-knob { transition: none; }
 }
+
+/* Uniform width for table action-column buttons, system-wide:
+   every text button in a table cell shares one minimum width and
+   padding so rows line up; icon-only buttons keep their square size. */
+table.tbl td .btn:not(.icon-only),
+.table td .btn:not(.icon-only) {
+  min-width: 96px;
+  padding-inline: 14px;
+  text-align: center;
+  white-space: nowrap;
+  justify-content: center;
+}
+table.tbl td .btn.icon-only,
+.table td .btn.icon-only {
+  min-width: 0;
+}
+table.tbl.perm-table .perm-actions .btn {
+  min-width: 0;
+}
