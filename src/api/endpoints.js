@@ -145,6 +145,10 @@ export const workingDaysApi = {
 // cancel/hold: any non-terminal status; resume: on_hold only and
 // uncancel: cancelled only (both restore the stored previous status).
 export const adminShipmentsApi = {
+  // Actual-weight entry/correction (kg, 0.01–50000); price calculated
+  // from it. Pre-departure only; never assigns the sender branch.
+  recordActualWeight: (id, actualWeight) =>
+    api(`/shipments/${id}/actual-weight`, { method: 'POST', body: { actual_weight: actualWeight } }),
   cancel: (id) => api(`/admin/shipments/${id}/cancel`, { method: 'POST' }),
   hold: (id) => api(`/admin/shipments/${id}/hold`, { method: 'POST' }),
   resume: (id) => api(`/admin/shipments/${id}/resume`, { method: 'POST' }),

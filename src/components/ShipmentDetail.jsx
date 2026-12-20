@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ErrorBox, Modal } from './ui';
+import { ErrorBox, Field, Modal } from './ui';
 import { adminShipmentsApi, parcelTypesApi } from '../api/endpoints';
 import { useFetch } from '../hooks/useFetch';
 import { useLang } from '../i18n/LanguageContext';
@@ -19,6 +19,8 @@ export default function ShipmentDetail({ shipment, onClose, actions = null, onCh
   const [notice, setNotice] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [weight, setWeight] = useState('');
+  const [weightErrors, setWeightErrors] = useState(null);
   if (!shipment) return null;
 
   const act = async (fn, okMsg, nextStatus) => {
@@ -54,6 +56,35 @@ export default function ShipmentDetail({ shipment, onClose, actions = null, onCh
     };
   }, [parcelTypes.data, lang]);
   const kgUnit = tr('كغ', 'kg');
+  // Standalone actual-weight entry/correction, pre-departure only
+  // (backend locks weight/price once the shipment leaves the source
+  // branch). Price is calculated from the actual weight only.
+  const weighable = ['awaiting_pickup', 'to_source_branch', 'at_source_branch'].includes(s.status);
+  const alreadyWeighed = Number(s.total_weight) > 0;
+  const parsedWeight = weight === '' ? null : Number(String(weight).replace(',', '.'));
+  const weightValid = parsedWeight != null && Number.isFinite(parsedWeight)
+    && parsedWeight >= 0.01 && parsedWeight <= 50000;
+  const submitWeight = async (e) => {
+    e.preventDefault();
+    if (busy || !weightValid) return; // single-press; grey until valid
+    setBusy(true); setActionError(null); setNotice(null); setWeightErrors(null);
+    try {
+      const res = await adminShipmentsApi.recordActualWeight(s.id, parsedWeight);
+      const updated = res?.shipment;
+      if (updated) setS((prev) => ({ ...prev, ...updated }));
+      setWeight('');
+      setNotice(updated?.total_price != null
+        ? tr(
+          `تم تسجيل الوزن الفعلي ${fmtNum(updated.total_weight)} كغ — السعر الإجمالي ${fmtMoney(updated.total_price, lang)}.`,
+          `Actual weight ${fmtNum(updated.total_weight)} kg recorded — total price ${fmtMoney(updated.total_price, lang)}.`,
+        )
+        : tr('تم تسجيل الوزن الفعلي وحساب السعر.', 'Actual weight recorded and price calculated.'));
+      await onChanged?.();
+    } catch (err) {
+      setWeightErrors(err.errors || null);
+      setActionError(err.errors ? null : err);
+    } finally { setBusy(false); }
+  };
 
   return (
     <Modal title={`${tr('شحنة', 'Shipment')} ${s.tracking_number || ''}`} onClose={onClose} wide>
@@ -185,6 +216,43 @@ export default function ShipmentDetail({ shipment, onClose, actions = null, onCh
             ))}
           </ul>
         </>
+      )}
+
+      {weighable && (
+        <form onSubmit={submitWeight} style={{ marginTop: 18, borderTop: '1px solid var(--border)', paddingTop: 14 }}>
+          <h4 className="mt-0 mb-2 fs-6 fw-bold">{tr('وزن الشحنة', 'Weigh Shipment')}</h4>
+          <Field
+            label={alreadyWeighed
+              ? tr('تصحيح الوزن الفعلي (كغ)', 'Correct Actual Weight (kg)')
+              : tr('الوزن الفعلي (كغ)', 'Actual Weight (kg)')}
+            name="actual_weight"
+            errors={weightErrors}
+            hint={alreadyWeighed
+              ? tr(
+                `الوزن المسجل حالياً ${fmtNum(s.total_weight)} كغ${s.total_price != null ? ` والسعر ${fmtMoney(s.total_price, lang)}` : ' والسعر لم يحسب بعد'}. أدخل وزناً جديداً لتصحيحه وإعادة حساب السعر — التصحيح متاح قبل مغادرة الشحنة فرع الإرسال فقط.`,
+                `Recorded weight is ${fmtNum(s.total_weight)} kg${s.total_price != null ? `, price ${fmtMoney(s.total_price, lang)}` : ', price not calculated yet'}. Enter a new weight to correct it and recalculate the price — only before the shipment leaves the origin branch.`,
+              )
+              : tr(
+                'لم يوزن بعد — أدخل الوزن الفعلي بالكيلوغرام وسيُحسب السعر منه. قبل إدخال الوزن يبقى السعر: لم يحسب بعد.',
+                'Not weighed yet — enter the actual weight in kg and the price will be calculated from it. Until then the price is not calculated yet.',
+              )}
+          >
+            <input
+              name="actual_weight" type="number" min="0.01" max="50000" step="any"
+              inputMode="decimal" dir="ltr" style={{ maxWidth: 220, textAlign: 'center' }}
+              value={weight} onChange={(e) => setWeight(e.target.value)}
+              placeholder={alreadyWeighed ? String(s.total_weight) : '2.5'}
+              disabled={busy}
+            />
+          </Field>
+          <button className="btn primary" disabled={busy || !weightValid}>
+            {busy
+              ? tr('جارٍ الحفظ…', 'Saving…')
+              : alreadyWeighed
+                ? tr('حفظ الوزن المصحح وحساب السعر', 'Save Corrected Weight and Calculate Price')
+                : tr('حفظ الوزن وحساب السعر', 'Save Weight and Calculate Price')}
+          </button>
+        </form>
       )}
 
       {(nonTerminal || s.status === 'cancelled') && (

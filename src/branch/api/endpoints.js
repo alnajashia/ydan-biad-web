@@ -92,8 +92,23 @@ export const employeeApi = {
   createShipment: (body) => api('/employee/shipments', { method: 'POST', body }),
   // The customer's pickup code, verified at the branch (one code
   // end-to-end: pickup → branch handover). Role: employee only.
-  verifyBranchHandover: (shipmentId, code) =>
-    api(`/shipments/${shipmentId}/verify-branch-handover`, { method: 'POST', body: { code } }),
+  // actualWeight (kg) is optional server-side: when sent, the price is
+  // calculated from it at receipt; when omitted, a weight the courier
+  // already recorded is kept, otherwise weight/price stay unknown
+  // (لم يوزن بعد / لم يحسب بعد) until weighed.
+  verifyBranchHandover: (shipmentId, code, actualWeight = null) =>
+    api(`/shipments/${shipmentId}/verify-branch-handover`, {
+      method: 'POST',
+      body: actualWeight == null ? { code } : { code, actual_weight: actualWeight },
+    }),
+  // Standalone actual-weight entry/correction at the branch (kg,
+  // 0.01–50000); the price is calculated from it. Pre-departure only
+  // (awaiting_pickup / to_source_branch / at_source_branch) and it
+  // never assigns the sender branch.
+  recordActualWeight: (shipmentId, actualWeight) =>
+    api(`/shipments/${shipmentId}/actual-weight`, {
+      method: 'POST', body: { actual_weight: actualWeight },
+    }),
 };
 
 // ---------- courier assignment (admin / employee / branch manager) ----------

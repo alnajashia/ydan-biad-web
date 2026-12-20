@@ -5,6 +5,7 @@ import { useMyBranch } from '../hooks/useMyBranch';
 import { Empty, ErrorBox, Field, Modal, Pagination, Spinner } from '../components/ui';
 import { CourierSelect } from '../components/roster';
 import ShipmentDetail from '../components/ShipmentDetail';
+import WeighShipment from '../components/WeighShipment';
 import {
   SHIPMENT_STATUSES, branchDisplayName, fmtDate, fmtMoney, fmtNum, label,
   shipmentPricePending, shipmentReceivedAtSource, shipmentWeightPending, statusBadgeClass,
@@ -155,7 +156,17 @@ function BranchShipmentDetail({ shipmentId, onClose }) {
     );
   }
   if (!shipment) return null;
-  return <ShipmentDetail shipment={shipment} onClose={onClose} />;
+  return (
+    <ShipmentDetail
+      shipment={shipment}
+      onClose={onClose}
+      actions={shipment.status === 'at_source_branch' ? (
+        <div style={{ marginTop: 18, borderTop: '1px solid var(--border)', paddingTop: 14 }}>
+          <WeighShipment shipment={shipment} onChanged={() => detail.reload()} />
+        </div>
+      ) : null}
+    />
+  );
 }
 
 function CourierAssignModal({ shipment, onClose, onDone }) {
