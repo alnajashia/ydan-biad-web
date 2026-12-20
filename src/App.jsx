@@ -19,6 +19,7 @@ const ParcelTypes = lazy(() => import('./pages/ParcelTypes'));
 const Schedules = lazy(() => import('./pages/Schedules'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 const SmsGateway = lazy(() => import('./pages/SmsGateway'));
+const RolePermissions = lazy(() => import('./pages/RolePermissions'));
 const BranchApp = lazy(() => import('./branch/App'));
 const WarehouseApp = lazy(() => import('./warehouse/App'));
 
@@ -43,7 +44,7 @@ function useHashRoute() {
 
 const ADMIN_ROUTES = [
   '/dashboard', '/users', '/employees', '/jobs', '/locations', '/fleet',
-  '/shipments', '/reports', '/trips', '/parcel-types', '/schedules', '/notifications', '/sms-gateway',
+  '/shipments', '/reports', '/trips', '/parcel-types', '/schedules', '/notifications', '/sms-gateway', '/role-permissions',
 ];
 
 function AdminShell({ fullRoute }) {
@@ -69,6 +70,7 @@ function AdminShell({ fullRoute }) {
       '/schedules': <Schedules />,
       '/notifications': <Notifications />,
       '/sms-gateway': <SmsGateway />,
+      '/role-permissions': <RolePermissions />,
     }[route];
   }
 

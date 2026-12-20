@@ -11,7 +11,7 @@ import {
   Navigation,
   Box,
   CalendarClock,
-  Bell, Smartphone,
+  Bell, Smartphone, ShieldCheck,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
@@ -47,6 +47,7 @@ const ADMIN_NAV = [
   { href: '#/admin/schedules', labelKey: 'nav.schedules', icon: CalendarClock },
   { href: '#/admin/notifications', labelKey: 'nav.notifications', icon: Bell },
   { href: '#/admin/sms-gateway', labelKey: 'nav.smsGateway', icon: Smartphone },
+  { href: '#/admin/role-permissions', labelKey: 'nav.rolePermissions', icon: ShieldCheck },
 ];
 
 export default function Layout({ route, children }) {
