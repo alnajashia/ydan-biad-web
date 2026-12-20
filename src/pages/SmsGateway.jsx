@@ -29,6 +29,35 @@ const PURPOSE_LABELS = {
   test: ['رسالة تجريبية', 'Test message'],
 };
 
+
+// Modern switch matching the system identity (flat brand orange,
+// pill track, sliding knob, visible on/off state). Replaces the
+// default Bootstrap switch on this page.
+function ModernSwitch({ id, checked, onChange, label, hint, onText, offText }) {
+  return (
+    <div className="ui-switch-row">
+      <button
+        id={id}
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        className={`ui-switch${checked ? ' is-on' : ''}`}
+        onClick={() => onChange(!checked)}
+      >
+        <span className="ui-switch-knob" aria-hidden="true" />
+      </button>
+      <div className="ui-switch-text">
+        <label className="ui-switch-label" htmlFor={id}>
+          {label}
+          <span className={`ui-switch-state${checked ? ' is-on' : ''}`}>{checked ? onText : offText}</span>
+        </label>
+        {hint && <div className="hint">{hint}</div>}
+      </div>
+    </div>
+  );
+}
+
 export default function SmsGateway() {
   const { lang, tr } = useLang();
 
@@ -176,8 +205,8 @@ export default function SmsGateway() {
       {settings && !settings.gateway_key_configured && (
         <div className="alert error">
           {tr(
-            'إعدادات ربط هاتف الإرسال غير مكتملة بعد، لذلك لن تخرج الرسائل حتى تكتمل. تواصل مع المسؤول التقني لإتمام الربط.',
-            'The sending phone is not fully connected yet, so messages will not go out until the connection is completed. Please contact technical support.',
+            'لم يتم الاتصال بالهاتف — لن تخرج الرسائل حتى يتصل.',
+            'The phone is not connected — messages will not go out until it connects.',
           )}
         </div>
       )}
@@ -213,22 +242,18 @@ export default function SmsGateway() {
         <form onSubmit={handleSave} className="card">
           <h2 className="fy-card-title ui-card-heading">{tr('إعدادات الإرسال', 'Sending settings')}</h2>
 
-          <div className="form-check form-switch" style={{ marginBottom: 16 }}>
-            <input
+          <div style={{ marginBottom: 16 }}>
+            <ModernSwitch
               id="sms-enabled"
-              type="checkbox"
-              className="form-check-input"
               checked={form.enabled}
-              onChange={(e) => setForm((f) => ({ ...f, enabled: e.target.checked }))}
-            />
-            <label className="form-check-label fw-semibold" htmlFor="sms-enabled">
-              {tr('إرسال الرسائل مفعّل', 'Sending messages is on')}
-            </label>
-            <div className="hint">
-              {form.enabled
+              onChange={(v) => setForm((f) => ({ ...f, enabled: v }))}
+              label={tr('إرسال الرسائل', 'Sending messages')}
+              onText={tr('مفعّل', 'On')}
+              offText={tr('متوقف', 'Off')}
+              hint={form.enabled
                 ? tr('الرسائل الجديدة تخرج تلقائياً من هاتف الشركة.', 'New messages go out automatically from the company phone.')
                 : tr('الرسائل الجديدة ستبقى بانتظار الإرسال حتى تفعّل الإرسال من جديد.', 'New messages will wait until you turn sending back on.')}
-            </div>
+            />
           </div>
 
           <Field
@@ -256,29 +281,22 @@ export default function SmsGateway() {
             </div>
           </Field>
 
-          <div className="form-check form-switch" style={{ margin: '16px 0' }}>
-            <input
+          <div style={{ margin: '16px 0' }}>
+            <ModernSwitch
               id="sms-lock-line"
-              type="checkbox"
-              className="form-check-input"
               checked={form.lock_sim_selection}
-              onChange={(e) => {
-                const locked = e.target.checked;
-                setForm((f) => ({
-                  ...f,
-                  lock_sim_selection: locked,
-                  preferred_sim_slot: locked && f.preferred_sim_slot === '' ? 1 : f.preferred_sim_slot,
-                }));
-              }}
-            />
-            <label className="form-check-label fw-semibold" htmlFor="sms-lock-line">
-              {tr('منع تغيير الشريحة من الهاتف', 'Do not allow changing the line from the phone')}
-            </label>
-            <div className="hint">
-              {form.lock_sim_selection
+              onChange={(locked) => setForm((f) => ({
+                ...f,
+                lock_sim_selection: locked,
+                preferred_sim_slot: locked && f.preferred_sim_slot === '' ? 1 : f.preferred_sim_slot,
+              }))}
+              label={tr('منع تغيير الشريحة من الهاتف', 'Do not allow changing the line from the phone')}
+              onText={tr('مفعّل', 'On')}
+              offText={tr('متوقف', 'Off')}
+              hint={form.lock_sim_selection
                 ? tr('لن يستطيع من يحمل الهاتف تغيير الشريحة، وستخرج الرسائل دائماً من الشريحة المختارة أعلاه.', 'Whoever holds the phone cannot change the line; messages will always use the line chosen above.')
                 : tr('يستطيع من يحمل الهاتف اختيار الشريحة من داخل التطبيق.', 'Whoever holds the phone can choose the line inside the app.')}
-            </div>
+            />
           </div>
 
           <div className="form-grid">
