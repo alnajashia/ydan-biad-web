@@ -1251,14 +1251,64 @@ table.tbl.perm-matrix input[type='checkbox']:disabled {
 .login-card {
   width: 100%;
   max-width: 420px;
+  margin-inline: auto;
 }
 
-.login-card .brand {
+/* Login hero (2026-12-20): calm delivery Lottie beside the form on
+   wide screens, compact above it on phones. The form stays primary. */
+.login-shell {
+  width: 100%;
+  max-width: 420px;
+  display: grid;
+  gap: 22px;
+  align-items: center;
+}
+
+.login-hero {
   text-align: center;
-  margin-bottom: 22px;
+  background: var(--fy-brand-primary-soft);
+  border-radius: 24px;
+  padding: 18px 18px 22px;
 }
 
-.login-card .brand .logo-img {
+.login-hero-anim {
+  width: min(170px, 55vw);
+}
+
+.login-shell .brand {
+  text-align: center;
+}
+
+@media (min-width: 992px) {
+  .login-shell {
+    max-width: 940px;
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 44px;
+  }
+
+  .login-hero {
+    padding: 36px 32px 40px;
+  }
+
+  .login-hero-anim {
+    width: min(340px, 100%);
+  }
+}
+
+/* Lottie animations (decorative; reduced-motion handled in the
+   LottieAnimation component by showing the final frame). */
+.lottie-anim {
+  margin-inline: auto;
+  line-height: 0;
+}
+
+.lottie-anim svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.login-shell .brand .logo-img {
   height: 72px;
   width: 72px;
   border-radius: 18px;
@@ -1267,7 +1317,7 @@ table.tbl.perm-matrix input[type='checkbox']:disabled {
   box-shadow: 0 10px 24px rgba(253, 92, 1, 0.25);
 }
 
-.login-card .brand .logo {
+.login-shell .brand .logo {
   font-size: 1.7rem;
   font-weight: 800;
   color: var(--fy-text-primary);
@@ -1763,7 +1813,7 @@ table.tbl tr.clickable:hover { background: #fff7f2; }
 .modal.wide { max-width: 860px; }
 
 /* from warehouse-keeper console */
-.login-card .brand .logo span { color: var(--orange); }
+.login-shell .brand .logo span { color: var(--orange); }
 
 /* from warehouse-keeper console */
 .otp-input {
