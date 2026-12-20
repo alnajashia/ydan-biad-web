@@ -76,6 +76,7 @@ export default function SmsGateway() {
     poll_interval_seconds: 5,
     send_delay_seconds: 1.5,
   });
+  const [savedForm, setSavedForm] = useState(null);
 
   const [messages, setMessages] = useState([]);
   const [statusFilter, setStatusFilter] = useState('');
@@ -92,13 +93,15 @@ export default function SmsGateway() {
   const applySettings = useCallback((s, updateForm = true) => {
     setSettings(s);
     if (!updateForm) return;
-    setForm({
+    const nextForm = {
       enabled: Boolean(s.enabled),
       preferred_sim_slot: s.preferred_sim_slot ?? '',
       lock_sim_selection: Boolean(s.lock_sim_selection),
       poll_interval_seconds: s.poll_interval_seconds ?? 5,
       send_delay_seconds: (s.send_delay_ms ?? 1500) / 1000,
-    });
+    };
+    setForm(nextForm);
+    setSavedForm(nextForm);
   }, []);
 
   const loadAll = useCallback(async (force = false, silent = false) => {
@@ -174,9 +177,17 @@ export default function SmsGateway() {
     };
   }, [loadAll]);
 
+  const settingsDirty = savedForm !== null && (
+    form.enabled !== savedForm.enabled
+    || String(form.preferred_sim_slot) !== String(savedForm.preferred_sim_slot)
+    || form.lock_sim_selection !== savedForm.lock_sim_selection
+    || Number(form.poll_interval_seconds) !== Number(savedForm.poll_interval_seconds)
+    || Number(form.send_delay_seconds) !== Number(savedForm.send_delay_seconds)
+  );
+
   const handleSave = async (e) => {
     e.preventDefault();
-    if (saving) return;
+    if (saving || !settingsDirty) return;
     setSaving(true);
     setError(null);
     setNotice(null);
@@ -381,9 +392,14 @@ export default function SmsGateway() {
             </Field>
           </div>
 
-          <button type="submit" className="btn primary" disabled={saving} style={{ marginTop: 16 }}>
+          <button type="submit" className="btn primary" disabled={saving || !settingsDirty} style={{ marginTop: 16 }}>
             {saving ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ الإعدادات', 'Save settings')}
           </button>
+          {settingsDirty && (
+            <span className="badge" style={{ marginInlineStart: 8 }}>
+              {tr('تعديلات غير محفوظة', 'Unsaved changes')}
+            </span>
+          )}
         </form>
 
         <form onSubmit={handleSendTest} className="card">
