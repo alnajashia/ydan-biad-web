@@ -164,7 +164,7 @@ export default function SmsGateway() {
     };
 
     checkLive();
-    const timer = window.setInterval(checkLive, 2000);
+    const timer = window.setInterval(checkLive, 5000);
     const onVisible = () => { if (!document.hidden) checkLive(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
@@ -440,7 +440,7 @@ export default function SmsGateway() {
             </button>
           )}
           <span className="hint" role="status">
-            {tr('يُحدّث تلقائياً كل ثانيتين', 'Updates automatically every 2 seconds')}
+            {tr('يُحدّث تلقائياً كل 5 ثوانٍ', 'Updates automatically every 5 seconds')}
             {meta ? ' · ' : ''}
             {meta
               ? tr(`النتائج: ${messages.length} من ${meta.total} رسالة`, `Results: ${messages.length} of ${meta.total} messages`)
