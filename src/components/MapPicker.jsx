@@ -1,3 +1,4 @@
+import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef, useState } from 'react';
 import { useLang } from '../i18n/LanguageContext';
 import L from 'leaflet';
