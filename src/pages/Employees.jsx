@@ -1,6 +1,7 @@
 import { api } from '../api/client';
 import { uploadIdentityPairDirect } from '../utils/directUpload';
 import { useMemo, useState } from 'react';
+import { UserPlus } from 'lucide-react';
 import { useFetch, pageOf } from '../hooks/useFetch';
 import { employeesApi, fetchAllDistricts, jobsApi, locationsApi, usersApi } from '../api/endpoints';
 import { UserPermissionsModal } from './UserPermissions';
@@ -21,6 +22,9 @@ export default function Employees() {
   const [editUser, setEditUser] = useState(null);
   const [permUser, setPermUser] = useState(null);
   const [busyKey, setBusyKey] = useState(null);
+  const [search, setSearch] = useState('');
+  const [jobFilter, setJobFilter] = useState('');
+  const [branchFilter, setBranchFilter] = useState('');
 
   const list = useFetch(() => employeesApi.list(1, 100));
   const users = useFetch(() => usersApi.list(1, 100));
@@ -43,6 +47,19 @@ export default function Employees() {
   }, [branches.data]);
 
   const alignStart = lang === 'ar' ? 'right' : 'left';
+
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items.filter((emp) => {
+      const u = userById.get(emp.user_id);
+      if (jobFilter && String(emp.job_id) !== jobFilter) return false;
+      if (branchFilter && String(emp.branch_id) !== branchFilter) return false;
+      if (!q) return true;
+      return [u?.full_name, u?.phone, emp.job?.name, emp.employee_number,
+        branchById.get(emp.branch_id)?.name]
+        .some((v) => String(v || '').toLowerCase().includes(q));
+    });
+  }, [items, search, jobFilter, branchFilter, userById, branchById]);
 
   const act = async (key, fn, msg) => {
     if (busyKey) return;
@@ -77,7 +94,37 @@ export default function Employees() {
       {notice && <div className="alert ok">{notice}</div>}
       <ErrorBox error={actionError} />
       <div className="toolbar ui-list-toolbar">
-        <button className="btn primary" onClick={() => { setEditing(null); setShowForm(true); }}>
+        <div className="field ui-search-field">
+          <label htmlFor="admin-employee-search">{tr('بحث', 'Search')}</label>
+          <input
+            id="admin-employee-search" type="search" value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={tr('ابحث بالاسم أو رقم الهاتف أو الرقم الوظيفي…', 'Search by name, phone, or employee number…')}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="admin-employee-job-filter">{tr('الوظيفة', 'Job Title')}</label>
+          <select id="admin-employee-job-filter" value={jobFilter} onChange={(e) => setJobFilter(e.target.value)}>
+            <option value="">{tr('كل الوظائف', 'All Jobs')}</option>
+            {jobItems.map((j) => <option key={j.id} value={j.id}>{j.name}</option>)}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="admin-employee-branch-filter">{tr('الفرع', 'Branch')}</label>
+          <select id="admin-employee-branch-filter" value={branchFilter} onChange={(e) => setBranchFilter(e.target.value)}>
+            <option value="">{tr('كل الفروع', 'All Branches')}</option>
+            {pageOf(branches.data).items.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+        </div>
+        {(search || jobFilter || branchFilter) && (
+          <button type="button" className="btn" onClick={() => { setSearch(''); setJobFilter(''); setBranchFilter(''); }}>
+            {tr('مسح البحث والفلترة', 'Clear Search & Filters')}
+          </button>
+        )}
+        <span className="hint" role="status">
+          {tr(`${visible.length} من ${items.length} موظف`, `${visible.length} of ${items.length} employees`)}
+        </span>
+        <button className="btn primary ui-toolbar-end" onClick={() => { setEditing(null); setShowForm(true); }}>
           {tr('+ موظف جديد', '+ New Employee')}
         </button>
       </div>
@@ -86,7 +133,10 @@ export default function Employees() {
         {list.loading && <Spinner />}
         <ErrorBox error={list.error} onRetry={list.reload} />
         {!list.loading && items.length === 0 && <Empty text={tr('لا يوجد موظفون بعد', 'No employees yet')} />}
-        {items.length > 0 && (
+        {!list.loading && items.length > 0 && visible.length === 0 && (
+          <Empty text={tr('لا موظفون مطابقون لبحثك — جرّب كلمة أخرى أو امسح البحث والفلترة', 'No employees match your search — try another word or clear the search and filters')} />
+        )}
+        {visible.length > 0 && (
           <div className="table-wrap">
             <table className="tbl">
               <thead>
@@ -101,7 +151,7 @@ export default function Employees() {
                 </tr>
               </thead>
               <tbody>
-                {items.map((emp) => {
+                {visible.map((emp) => {
                   const u = userById.get(emp.user_id);
                   return (
                     <tr key={emp.id}>
@@ -271,96 +321,189 @@ function EmployeeFormModal({ employee, users, branches, jobs, onClose, onDone })
     }
   };
 
-  const employeeUsers = users.filter((u) => u.role === 'employee' || u.role === 'branch_manager' || u.role === 'warehouse_keeper');
+  const employeeUsers = users.filter((u) => ['employee', 'branch_manager', 'warehouse_keeper', 'courier', 'driver'].includes(u.role));
+  const chosenJob = jobs.find((j) => String(j.id) === String(form.job_id));
+  // Plain words for what the chosen job means in the system — the job
+  // is the source of truth for where this person appears and works.
+  const jobNote = (() => {
+    const name = (chosenJob?.name || '').replace(/[ً-ٰٟـ]/g, '').trim();
+    if (name === 'موصل' || name === 'مندوب' || name === 'مندوب توصيل') {
+      return tr('بهذه الوظيفة سيظهر الموظف في صفحة «الموصلون — إسناد الشحنات» في فرعه، ويستخدم تطبيق الموصّل.',
+        'With this job the employee appears on the courier assignment page of his branch and uses the courier app.');
+    }
+    if (name === 'سائق') {
+      return tr('بهذه الوظيفة سيظهر الموظف في قائمة سائقي الرحلات في فرعه، ويستخدم تطبيق السائق.',
+        'With this job the employee appears in the trip drivers list of his branch and uses the driver app.');
+    }
+    if (name === 'أمين مخزن' || name === 'امين مخزن') {
+      return tr('بهذه الوظيفة سيعمل الموظف على واجهة المخزن الخاصة بفرعه.',
+        'With this job the employee works on the warehouse interface of his branch.');
+    }
+    if (name === 'مدير فرع') {
+      return tr('بهذه الوظيفة سيصبح الموظف مديراً للفرع المختار.',
+        'With this job the employee becomes the manager of the chosen branch.');
+    }
+    return null;
+  })();
 
   return (
-    <Modal title={isEdit ? tr('تعديل موظف', 'Edit Employee') : tr('موظف جديد', 'New Employee')} onClose={onClose} wide>
+    <Modal
+      title={isEdit ? tr('تعديل موظف', 'Edit Employee') : tr('موظف جديد', 'New Employee')}
+      subtitle={isEdit
+        ? tr('تعديل فرع الموظف ووظيفته ورقمه الوظيفي', 'Change the employee branch, job, and employee number')
+        : tr('إضافة موظف جديد وربطه بفرعه ووظيفته', 'Add a new employee and link him to his branch and job')}
+      icon={<UserPlus size={22} className="emp-modal-icon" aria-hidden="true" />}
+      className="emp-modal"
+      onClose={onClose}
+      wide
+    >
       <form onSubmit={submit}>
         <ErrorBox error={error} />
         {!isEdit && (
-          <div className="btn-row" style={{ marginBottom: 12 }}>
-            <button type="button" className={`btn small${mode === 'existing' ? ' primary' : ''}`} onClick={() => setMode('existing')}>
+          <div className="ui-segmented emp-segmented" role="tablist" aria-label={tr('طريقة إضافة الموظف', 'How to add the employee')}>
+            <button type="button" role="tab" aria-selected={mode === 'existing'}
+              className={mode === 'existing' ? 'active' : ''} onClick={() => setMode('existing')}>
               {tr('اختيار حساب مستخدم موجود', 'Pick an existing account')}
             </button>
-            <button type="button" className={`btn small${mode === 'new' ? ' primary' : ''}`} onClick={() => setMode('new')}>
+            <button type="button" role="tab" aria-selected={mode === 'new'}
+              className={mode === 'new' ? 'active' : ''} onClick={() => setMode('new')}>
               {tr('إدخال بيانات مستخدم جديد', 'Enter a new user')}
             </button>
           </div>
         )}
-        {!isEdit && mode === 'existing' && (
-          <Field label={tr('حساب المستخدم', 'User Account')} name="user_id" errors={errors}>
-            <Select
-              name="user_id"
-              value={form.user_id}
-              onChange={set('user_id')}
-              placeholder={tr('اختر الحساب…', 'Select account…')}
-              options={optionsFromList(employeeUsers, 'id', (u) => `${u.full_name} — ${u.phone}`)}
-            />
-          </Field>
+        {(isEdit || mode === 'existing') && (
+          <>
+            <h3 className="ui-form-section emp-section"><span>{tr('الموظف والفرع والوظيفة', 'Employee, Branch & Job')}</span></h3>
+            <div className="form-grid emp-grid-3">
+              {!isEdit && (
+                <Field label={tr('حساب المستخدم', 'User Account')} name="user_id" errors={errors}>
+                  <Select
+                    name="user_id"
+                    value={form.user_id}
+                    onChange={set('user_id')}
+                    placeholder={tr('اختر الحساب…', 'Select account…')}
+                    options={optionsFromList(employeeUsers, 'id', (u) => `${u.full_name} — ${u.phone}`)}
+                  />
+                </Field>
+              )}
+              <Field label={tr('الفرع', 'Branch')} name="branch_id" errors={errors}>
+                <Select
+                  name="branch_id"
+                  value={form.branch_id}
+                  onChange={set('branch_id')}
+                  placeholder={tr('اختر الفرع…', 'Select branch…')}
+                  options={optionsFromList(branches, 'id', (b) => b.name)}
+                />
+              </Field>
+              <Field label={tr('الوظيفة', 'Job Title')} name="job_id" errors={errors}>
+                <Select
+                  name="job_id"
+                  value={form.job_id}
+                  onChange={set('job_id')}
+                  placeholder={tr('اختر الوظيفة', 'Select job title')}
+                  options={optionsFromList(jobs, 'id', (j) => j.name)}
+                />
+              </Field>
+              <Field label={tr('الرقم الوظيفي (اختياري)', 'Employee Number (Optional)')} name="employee_number" errors={errors}>
+                <input name="employee_number" value={form.employee_number} onChange={set('employee_number')}
+                  placeholder={tr('مثال: EMP-102', 'e.g. EMP-102')} />
+              </Field>
+            </div>
+            {jobNote && <p className="emp-job-note" role="status">{jobNote}</p>}
+          </>
         )}
         {!isEdit && mode === 'new' && (
-          <div className="form-grid">
-            <Field label={tr('الاسم الكامل', 'Full Name')} name="full_name" errors={errors}>
-              <input name="full_name" value={form.full_name} onChange={set('full_name')} required />
-            </Field>
-            <Field label={tr('رقم الهاتف', 'Phone')} name="phone" errors={errors}>
-              <input name="phone" value={form.phone} onChange={set('phone')} required />
-            </Field>
-            <Field label={tr('كلمة المرور', 'Password')} name="password" errors={errors}>
-              <PasswordInput name="password" value={form.password} onChange={set('password')} autoComplete="new-password" required />
-            </Field>
-            <Field label={tr('تأكيد كلمة المرور', 'Confirm Password')} name="password_confirmation" errors={errors}>
-              <PasswordInput name="password_confirmation" value={form.password_confirmation} onChange={set('password_confirmation')} autoComplete="new-password" required />
-            </Field>
-            <Field label={tr('الجنس', 'Gender')} name="gender" errors={errors}>
-              <Select name="gender" value={form.gender} onChange={set('gender')} required placeholder={tr('اختر الجنس', 'Select gender')}
-                options={Object.entries(GENDERS).map(([value, lbl]) => ({ value, label: label(GENDERS, value, lang) || lbl }))} />
-            </Field>
-            <Field label={tr('نوع الهوية', 'ID Type')} name="identity_type" errors={errors}>
-              <Select name="identity_type" value={form.identity_type} onChange={set('identity_type')}
-                options={Object.entries(IDENTITY_TYPES).map(([value, lbl]) => ({ value, label: label(IDENTITY_TYPES, value, lang) || lbl }))} />
-            </Field>
-            <Field label={tr('رقم الهوية', 'ID Number')} name="identity_number" errors={errors}>
-              <input name="identity_number" value={form.identity_number} onChange={set('identity_number')} required />
-            </Field>
-            <Field label={tr('تاريخ انتهاء الهوية', 'ID Expiry Date')} name="identity_expiry_date" errors={errors}>
-              <DatePicker name="identity_expiry_date" value={form.identity_expiry_date} onChange={set('identity_expiry_date')} required />
-            </Field>
-            <Field label={tr('صورة الهوية (الوجه الأمامي)', 'ID Photo (Front)')} name="identity_front_image" errors={errors}>
-              <IdentityUpload name="identity_front_image" file={front} onChange={setFront} />
-            </Field>
-            <Field label={tr('صورة الهوية (الوجه الخلفي)', 'ID Photo (Back)')} name="identity_back_image" errors={errors}>
-              <IdentityUpload name="identity_back_image" file={back} onChange={setBack} />
-            </Field>
-          </div>
+          <>
+            <h3 className="ui-form-section emp-section"><span>{tr('البيانات الشخصية والوظيفة', 'Personal Details & Job')}</span></h3>
+            <div className="form-grid emp-grid-3">
+              <Field label={tr('الاسم الكامل', 'Full Name')} name="full_name" errors={errors}>
+                <input name="full_name" value={form.full_name} onChange={set('full_name')} required
+                  placeholder={tr('أدخل الاسم الرباعي', 'Enter the full name')} autoComplete="name" />
+              </Field>
+              <Field label={tr('رقم الهاتف', 'Phone')} name="phone" errors={errors}>
+                <input name="phone" value={form.phone} onChange={set('phone')} required
+                  placeholder="77xxxxxxx" inputMode="tel" autoComplete="tel" dir="ltr" style={{ textAlign: 'right' }} />
+              </Field>
+              <Field label={tr('الجنس', 'Gender')} name="gender" errors={errors}>
+                <Select name="gender" value={form.gender} onChange={set('gender')} required placeholder={tr('اختر الجنس', 'Select gender')}
+                  options={Object.entries(GENDERS).map(([value, lbl]) => ({ value, label: label(GENDERS, value, lang) || lbl }))} />
+              </Field>
+              <Field label={tr('الفرع', 'Branch')} name="branch_id" errors={errors}>
+                <Select
+                  name="branch_id"
+                  value={form.branch_id}
+                  onChange={set('branch_id')}
+                  placeholder={tr('اختر الفرع…', 'Select branch…')}
+                  options={optionsFromList(branches, 'id', (b) => b.name)}
+                />
+              </Field>
+              <Field label={tr('الوظيفة', 'Job Title')} name="job_id" errors={errors}>
+                <Select
+                  name="job_id"
+                  value={form.job_id}
+                  onChange={set('job_id')}
+                  placeholder={tr('اختر الوظيفة', 'Select job title')}
+                  options={optionsFromList(jobs, 'id', (j) => j.name)}
+                />
+              </Field>
+              <Field label={tr('الرقم الوظيفي (اختياري)', 'Employee Number (Optional)')} name="employee_number" errors={errors}>
+                <input name="employee_number" value={form.employee_number} onChange={set('employee_number')}
+                  placeholder={tr('مثال: EMP-102', 'e.g. EMP-102')} />
+              </Field>
+            </div>
+            {jobNote && <p className="emp-job-note" role="status">{jobNote}</p>}
+            <div className="form-grid emp-grid-2">
+              <Field label={tr('كلمة المرور', 'Password')} name="password" errors={errors}>
+                <PasswordInput name="password" value={form.password} onChange={set('password')} autoComplete="new-password" required placeholder="••••••••" />
+              </Field>
+              <Field label={tr('تأكيد كلمة المرور', 'Confirm Password')} name="password_confirmation" errors={errors}
+                hint={form.password_confirmation && form.password !== form.password_confirmation
+                  ? tr('تأكيد كلمة المرور غير متطابق مع كلمة المرور', 'Password confirmation does not match the password')
+                  : undefined}>
+                <PasswordInput name="password_confirmation" value={form.password_confirmation} onChange={set('password_confirmation')} autoComplete="new-password" required placeholder="••••••••" />
+              </Field>
+            </div>
+            <h3 className="ui-form-section emp-section"><span>{tr('بيانات الهوية والوثائق', 'Identity & Documents')}</span></h3>
+            <div className="form-grid emp-grid-3">
+              <Field label={tr('تاريخ انتهاء الهوية', 'ID Expiry Date')} name="identity_expiry_date" errors={errors}>
+                <DatePicker name="identity_expiry_date" value={form.identity_expiry_date} onChange={set('identity_expiry_date')} required />
+              </Field>
+              <Field label={tr('رقم الهوية', 'ID Number')} name="identity_number" errors={errors}>
+                <input name="identity_number" value={form.identity_number} onChange={set('identity_number')} required
+                  placeholder={tr('أدخل رقم الهوية', 'Enter the ID number')} inputMode="numeric" />
+              </Field>
+              <Field label={tr('نوع الهوية', 'ID Type')} name="identity_type" errors={errors}>
+                <Select name="identity_type" value={form.identity_type} onChange={set('identity_type')}
+                  options={Object.entries(IDENTITY_TYPES).map(([value, lbl]) => ({ value, label: label(IDENTITY_TYPES, value, lang) || lbl }))} />
+              </Field>
+            </div>
+            <div className="form-grid emp-grid-2">
+              <Field label={tr('صورة الهوية (الوجه الخلفي)', 'ID Photo (Back)')} name="identity_back_image" errors={errors}>
+                <IdentityUpload name="identity_back_image" file={back} onChange={setBack} />
+              </Field>
+              <Field label={tr('صورة الهوية (الوجه الأمامي)', 'ID Photo (Front)')} name="identity_front_image" errors={errors}>
+                <IdentityUpload name="identity_front_image" file={front} onChange={setFront} />
+              </Field>
+            </div>
+          </>
         )}
-        <Field label={tr('الفرع', 'Branch')} name="branch_id" errors={errors}>
-          <Select
-            name="branch_id"
-            value={form.branch_id}
-            onChange={set('branch_id')}
-            placeholder={tr('اختر الفرع…', 'Select branch…')}
-            options={optionsFromList(branches, 'id', (b) => b.name)}
-          />
-        </Field>
-        <Field label={tr('الوظيفة', 'Job Title')} name="job_id" errors={errors}>
-          <Select
-            name="job_id"
-            value={form.job_id}
-            onChange={set('job_id')}
-            placeholder={tr('اختر الوظيفة…', 'Select job title…')}
-            options={optionsFromList(jobs, 'id', (j) => j.name)}
-          />
-        </Field>
-        <Field label={tr('الرقم الوظيفي (اختياري)', 'Employee Number (Optional)')} name="employee_number" errors={errors}>
-          <input name="employee_number" value={form.employee_number} onChange={set('employee_number')} />
-        </Field>
-        <div className="btn-row">
+        <div className="btn-row ui-form-actions emp-footer">
           <button className="btn primary" disabled={busy || !canSave}>
-            {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ', 'Save')}
+            {busy
+              ? tr('جارٍ الحفظ…', 'Saving…')
+              : isEdit
+                ? tr('حفظ التعديلات', 'Save Changes')
+                : <>{tr('إنشاء الموظف', 'Create Employee')} <UserPlus size={17} aria-hidden="true" /></>}
           </button>
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>{tr('إلغاء', 'Cancel')}</button>
           {isEdit && dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
-          <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
+          {!isEdit && !busy && !canSave && (
+            <span className="hint">
+              {mode === 'existing'
+                ? tr('اختر حساب المستخدم والفرع والوظيفة أولاً لإنشاء الموظف.', 'Pick the account, branch, and job first to create the employee.')
+                : tr('أكمل الحقول المطلوبة أولاً لإنشاء الموظف.', 'Complete the required fields first to create the employee.')}
+            </span>
+          )}
         </div>
       </form>
     </Modal>
