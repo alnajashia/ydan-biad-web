@@ -60,9 +60,9 @@ function DeviceFormModal({ device, onClose, onDone }) {
   const isEdit = Boolean(device);
   const [form, setForm] = useState(() => deviceFormFrom(device));
   const [initial] = useState(() => deviceFormFrom(device));
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [saving, setSaving] = useState(false);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
   const filled = form.username.trim().length >= 3 && (isEdit || form.password.length >= 8);
@@ -248,22 +248,12 @@ export default function SmsGateway() {
   const { lang, tr } = useLang();
 
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [retryingId, setRetryingId] = useState(null);
 
   const [settings, setSettings] = useState(null);
   const [stats, setStats] = useState({ queued: 0, sending: 0, sent: 0, failed: 0, sent_today: 0 });
-  const [form, setForm] = useState({
-    enabled: true,
-    connection_blocked: false,
-    preferred_sim_slot: 1,
-    lock_sim_selection: false,
-    poll_interval_seconds: 5,
-    send_delay_seconds: 1.5,
-  });
-  const [savedForm, setSavedForm] = useState(null);
 
   const [devices, setDevices] = useState([]);
   const [deviceSearch, setDeviceSearch] = useState('');
@@ -285,20 +275,7 @@ export default function SmsGateway() {
   const liveRevisionRef = useRef(null);
   const liveBusyRef = useRef(false);
 
-  const applySettings = useCallback((s, updateForm = true) => {
-    setSettings(s);
-    if (!updateForm) return;
-    const nextForm = {
-      enabled: Boolean(s.enabled),
-      connection_blocked: Boolean(s.connection_blocked),
-      preferred_sim_slot: s.preferred_sim_slot ?? '',
-      lock_sim_selection: Boolean(s.lock_sim_selection),
-      poll_interval_seconds: s.poll_interval_seconds ?? 5,
-      send_delay_seconds: (s.send_delay_ms ?? 1500) / 1000,
-    };
-    setForm(nextForm);
-    setSavedForm(nextForm);
-  }, []);
+  const applySettings = useCallback((s) => { setSettings(s); }, []);
 
   const loadAll = useCallback(async (force = false, silent = false) => {
     if (force) clearApiCache();
@@ -316,9 +293,7 @@ export default function SmsGateway() {
         smsGatewayApi.devices(silent ? { noCache: true } : {}).catch(() => ({ data: [] })),
       ]);
       setDevices(devRes.data || []);
-      // Silent live refreshes must never overwrite settings the admin
-      // is currently editing in the form.
-      applySettings(cfgRes.settings, !silent);
+      applySettings(cfgRes.settings);
       setStats(cfgRes.stats || {});
       setMessages(msgRes.data || []);
       setMeta(msgRes.meta || null);
@@ -374,53 +349,6 @@ export default function SmsGateway() {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [loadAll]);
-
-  const settingsDirty = savedForm !== null && (
-    form.enabled !== savedForm.enabled
-    || form.connection_blocked !== savedForm.connection_blocked
-    || String(form.preferred_sim_slot) !== String(savedForm.preferred_sim_slot)
-    || form.lock_sim_selection !== savedForm.lock_sim_selection
-    || Number(form.poll_interval_seconds) !== Number(savedForm.poll_interval_seconds)
-    || Number(form.send_delay_seconds) !== Number(savedForm.send_delay_seconds)
-  );
-
-  const handleSave = async (e) => {
-    e.preventDefault();
-    if (saving || !settingsDirty) return;
-    // Total stop is drastic, so confirm it at save time (the switch
-    // itself only edits the form, like every other setting here).
-    const blockChanged = savedForm && form.connection_blocked !== savedForm.connection_blocked;
-    if (blockChanged) {
-      const confirmed = window.confirm(form.connection_blocked
-        ? tr('سيُمنع تطبيق الرسائل من الاتصال بالنظام نهائياً ولن تخرج أي رسالة. هل أنت متأكد؟', 'The messages app will be completely blocked from connecting and no message will go out. Are you sure?')
-        : tr('سيُسمح لتطبيق الرسائل بالاتصال بالنظام من جديد. هل أنت متأكد؟', 'The messages app will be allowed to connect again. Are you sure?'));
-      if (!confirmed) return;
-    }
-    setSaving(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const res = await smsGatewayApi.updateSettings({
-        enabled: form.enabled,
-        connection_blocked: form.connection_blocked,
-        preferred_sim_slot: form.preferred_sim_slot === '' ? null : Number(form.preferred_sim_slot),
-        lock_sim_selection: form.lock_sim_selection,
-        poll_interval_seconds: Number(form.poll_interval_seconds),
-        send_delay_ms: Math.round(Number(form.send_delay_seconds) * 1000),
-      });
-      applySettings(res.settings);
-      setStats(res.stats || {});
-      setNotice(blockChanged && form.connection_blocked
-        ? tr('تم حفظ الإعدادات وإيقاف الاتصال بالتطبيق نهائياً. لن يستطيع الاتصال أو إرسال أي رسالة حتى تسمح له من جديد.', 'Settings saved and the app connection is fully stopped. It cannot connect or send any message until you allow it again.')
-        : blockChanged
-          ? tr('تم حفظ الإعدادات والسماح للتطبيق بالاتصال من جديد. اضغط «بدء الإرسال» في الهاتف ليعمل.', 'Settings saved and the app may connect again. Tap “Start sending” on the phone to resume.')
-          : tr('تم حفظ الإعدادات، وسيعمل بها هاتف الإرسال مباشرة.', 'Settings saved; the sending phone will use them right away.'));
-    } catch (err) {
-      setError(err?.message ? err : new Error(tr('تعذر حفظ الإعدادات، حاول مرة أخرى.', 'Could not save the settings, please try again.')));
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const handleSendTest = async (e) => {
     e.preventDefault();
@@ -639,121 +567,7 @@ export default function SmsGateway() {
         )}
       </div>
 
-      <div className="grid two" style={{ marginBottom: 16 }}>
-        <form onSubmit={handleSave} className="card">
-          <h2 className="fy-card-title ui-card-heading">{tr('إعدادات الإرسال', 'Sending settings')}</h2>
-
-          <div style={{ marginBottom: 16 }}>
-            <ModernSwitch
-              id="sms-connection-blocked"
-              checked={form.connection_blocked}
-              onChange={(v) => setForm((f) => ({ ...f, connection_blocked: v }))}
-              label={tr('إيقاف الاتصال بالتطبيق نهائياً', 'Stop the app connection completely')}
-              onText={tr('موقوف', 'Stopped')}
-              offText={tr('مسموح', 'Allowed')}
-              hint={form.connection_blocked
-                ? tr('عند الحفظ سيُمنع التطبيق من الاتصال بالنظام كلياً، كأنه غير موجود، ولن تخرج أي رسالة حتى تسمح له من جديد.', 'When you save, the app will be completely blocked from connecting, as if it did not exist, and no message will go out until you allow it again.')
-                : tr('التطبيق مسموح له بالاتصال بالنظام. فعّل هذا الخيار ثم احفظ الإعدادات لمنعه نهائياً.', 'The app is allowed to connect. Turn this on and save the settings to block it completely.')}
-            />
-          </div>
-
-          <div style={{ marginBottom: 16 }}>
-            <ModernSwitch
-              id="sms-enabled"
-              checked={form.enabled}
-              onChange={(v) => setForm((f) => ({ ...f, enabled: v }))}
-              label={tr('إرسال الرسائل', 'Sending messages')}
-              onText={tr('مفعّل', 'On')}
-              offText={tr('متوقف', 'Off')}
-              hint={form.enabled
-                ? tr('الرسائل الجديدة تخرج تلقائياً من هاتف الشركة.', 'New messages go out automatically from the company phone.')
-                : tr('الرسائل الجديدة ستبقى بانتظار الإرسال حتى تفعّل الإرسال من جديد.', 'New messages will wait until you turn sending back on.')}
-            />
-          </div>
-
-          <Field
-            label={tr('من أي شريحة تُرسل الرسائل؟', 'Which line should messages be sent from?')}
-            hint={Array.isArray(settings?.available_sims) && settings.available_sims.length > 0
-              ? `${tr('الشرائح الموجودة في الهاتف:', 'Lines found in the phone:')} ${settings.available_sims.map((s) => `${lineLabel(s.slot)}${s.carrier || s.display_name ? ` (${s.carrier || s.display_name})` : ''}`).join('، ')}`
-              : undefined}
-          >
-            <div className="chips">
-              {[
-                { value: 1, label: tr('الشريحة الأولى', 'First line') },
-                { value: 2, label: tr('الشريحة الثانية', 'Second line') },
-                { value: '', label: tr('يختارها الهاتف تلقائياً', 'Let the phone choose') },
-              ].map((opt) => (
-                <button
-                  key={String(opt.value)}
-                  type="button"
-                  className={form.preferred_sim_slot === opt.value ? 'active' : ''}
-                  disabled={opt.value === '' && form.lock_sim_selection}
-                  onClick={() => setForm((f) => ({ ...f, preferred_sim_slot: opt.value }))}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </Field>
-
-          <div style={{ margin: '16px 0' }}>
-            <ModernSwitch
-              id="sms-lock-line"
-              checked={form.lock_sim_selection}
-              onChange={(locked) => setForm((f) => ({
-                ...f,
-                lock_sim_selection: locked,
-                preferred_sim_slot: locked && f.preferred_sim_slot === '' ? 1 : f.preferred_sim_slot,
-              }))}
-              label={tr('منع تغيير الشريحة من الهاتف', 'Do not allow changing the line from the phone')}
-              onText={tr('مفعّل', 'On')}
-              offText={tr('متوقف', 'Off')}
-              hint={form.lock_sim_selection
-                ? tr('لن يستطيع من يحمل الهاتف تغيير الشريحة، وستخرج الرسائل دائماً من الشريحة المختارة أعلاه.', 'Whoever holds the phone cannot change the line; messages will always use the line chosen above.')
-                : tr('يستطيع من يحمل الهاتف اختيار الشريحة من داخل التطبيق.', 'Whoever holds the phone can choose the line inside the app.')}
-            />
-          </div>
-
-          <div className="form-grid">
-            <Field
-              label={tr('كل كم ثانية يتحقق الهاتف من وجود رسائل جديدة؟', 'How often should the phone check for new messages (seconds)?')}
-              hint={tr('رقم أصغر يعني وصولاً أسرع، و5 ثوانٍ مناسبة عادة.', 'A smaller number means faster delivery; 5 seconds is usually fine.')}
-            >
-              <input
-                type="number"
-                min={3}
-                max={60}
-                className="form-control shadow-none"
-                value={form.poll_interval_seconds}
-                onChange={(e) => setForm((f) => ({ ...f, poll_interval_seconds: e.target.value }))}
-              />
-            </Field>
-            <Field
-              label={tr('الانتظار بين كل رسالة وأخرى (بالثواني)', 'Wait between one message and the next (seconds)')}
-              hint={tr('مهلة قصيرة بين الرسائل حتى لا يرفضها مشغّل الاتصالات.', 'A short pause between messages so the carrier does not block them.')}
-            >
-              <input
-                type="number"
-                min={0.5}
-                max={10}
-                step={0.1}
-                className="form-control shadow-none"
-                value={form.send_delay_seconds}
-                onChange={(e) => setForm((f) => ({ ...f, send_delay_seconds: e.target.value }))}
-              />
-            </Field>
-          </div>
-
-          <button type="submit" className="btn primary" disabled={saving || !settingsDirty} style={{ marginTop: 16 }}>
-            {saving ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ الإعدادات', 'Save settings')}
-          </button>
-          {settingsDirty && (
-            <span className="badge" style={{ marginInlineStart: 8 }}>
-              {tr('تعديلات غير محفوظة', 'Unsaved changes')}
-            </span>
-          )}
-        </form>
-
+      <div style={{ marginBottom: 16 }}>
         <form onSubmit={handleSendTest} className="card">
           <h2 className="fy-card-title ui-card-heading">{tr('تجربة الإرسال', 'Try sending')}</h2>
           <div className="page-sub" style={{ marginBottom: 12 }}>
