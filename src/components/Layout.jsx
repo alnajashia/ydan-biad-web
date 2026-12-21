@@ -51,7 +51,16 @@ const ADMIN_NAV = [
 ];
 
 export default function Layout({ route, children }) {
-  const { user, logout, loggingOut } = useAuth();
+  const { user, logout, loggingOut, isAdmin, canManagePermissions } = useAuth();
+  // A non-admin holder of «إدارة الصلاحيات» reaches only the
+  // role-permissions page here; every other admin entry point stays
+  // hidden. The role-permissions entry itself exists only for the
+  // admin or a permissions.manage holder.
+  const visibleNav = ADMIN_NAV.filter((item) => {
+    if (item.sectionKey) return isAdmin;
+    if (item.href === '#/admin/role-permissions') return canManagePermissions;
+    return isAdmin;
+  });
   const { lang, toggleLang, t } = useLang();
   const [unread, setUnread] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
@@ -66,6 +75,7 @@ export default function Layout({ route, children }) {
   }, [theme]);
 
   useEffect(() => {
+    if (!isAdmin) return undefined;
     let alive = true;
     const load = () => {
       notificationsApi
@@ -81,15 +91,15 @@ export default function Layout({ route, children }) {
       alive = false;
       clearInterval(timer);
     };
-  }, [route]);
+  }, [route, isAdmin]);
 
   const navLinks = useMemo(
     () =>
-      ADMIN_NAV.filter((item) => !item.sectionKey).map((item) => ({
+      visibleNav.filter((item) => !item.sectionKey).map((item) => ({
         ...item,
         text: t(item.labelKey),
       })),
-    [lang],
+    [lang, isAdmin, canManagePermissions], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const searchMatches = useMemo(() => {
@@ -147,7 +157,7 @@ export default function Layout({ route, children }) {
         </div>
 
         <nav aria-label="Primary navigation">
-          {ADMIN_NAV.map((item, i) => {
+          {visibleNav.map((item, i) => {
             if (item.sectionKey) {
               return !collapsed ? (
                 <div key={i} className="nav-section">
@@ -251,6 +261,7 @@ export default function Layout({ route, children }) {
               {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
             </button>
 
+            {isAdmin && (
             <a
               className="fy-icon-btn"
               href="#/admin/notifications"
@@ -260,6 +271,7 @@ export default function Layout({ route, children }) {
               <Bell size={16} />
               {unread > 0 && <span className="bell-dot fy-tabular">{unread}</span>}
             </a>
+            )}
 
             <button
               type="button"

@@ -12,6 +12,7 @@ import {
   PackagePlus,
   Warehouse,
   Bell,
+  ShieldCheck,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
@@ -59,8 +60,12 @@ const EMPLOYEE_NAV = [
 ];
 
 export default function Layout({ route, children }) {
-  const { user, logout, loggingOut, isBranchManager } = useAuth();
-  const NAV = isBranchManager ? MANAGER_NAV : EMPLOYEE_NAV;
+  const { user, logout, loggingOut, isBranchManager, canManagePermissions } = useAuth();
+  const baseNav = isBranchManager ? MANAGER_NAV : EMPLOYEE_NAV;
+  // «إدارة الصلاحيات» entry point exists only for its holders.
+  const NAV = canManagePermissions
+    ? [...baseNav, { href: '#/admin/role-permissions', labelKey: 'nav.rolePermissions', icon: ShieldCheck }]
+    : baseNav;
   const { lang, toggleLang, t } = useLang();
   const [unread, setUnread] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
@@ -98,7 +103,7 @@ export default function Layout({ route, children }) {
         ...item,
         text: t(item.labelKey),
       })),
-    [lang, isBranchManager],
+    [lang, isBranchManager, canManagePermissions], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const searchMatches = useMemo(() => {
