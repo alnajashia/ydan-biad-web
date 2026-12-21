@@ -25,6 +25,11 @@ export const usersApi = {
     return api(`/users/${id}`, { method: 'POST', form: formData });
   },
   remove: (id) => api(`/users/${id}`, { method: 'DELETE' }),
+  // «حماية هذا المستخدم» on/off through its dedicated endpoint, so
+  // an eligible admin (explicit permissions.manage grant) can also
+  // stop protection on a protected account whose other fields stay
+  // locked. Never sent by anyone else — the option is absent for them.
+  setProtection: (id, isProtected) => api(`/users/${id}/protection`, { method: 'PATCH', body: { is_protected: !!isProtected } }),
   activate: (id) => api(`/users/${id}/activate`, { method: 'PATCH' }),
   suspend: (id) => api(`/users/${id}/suspend`, { method: 'PATCH' }),
 };

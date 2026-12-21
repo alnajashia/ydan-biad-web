@@ -145,6 +145,14 @@ export function parseEffectivePermissions(res) {
   const granted = new Set();
   const denied = new Set();
   const known = new Set();
+  // Explicit grants (a grant written for this person, as opposed to a
+  // role default): dedicated explicit fields are authoritative when
+  // the backend sends them; per-user overrides count as positive /
+  // negative evidence. «حماية هذا المستخدم» requires an explicit
+  // permissions.manage grant, never the admin role alone.
+  const explicitGranted = new Set();
+  const explicitDenied = new Set();
+  let hasExplicitData = false;
   const collect = (value, denyOnly = false) => {
     if (!value) return;
     if (Array.isArray(value)) {
@@ -167,6 +175,24 @@ export function parseEffectivePermissions(res) {
       });
     }
   };
+  const collectExplicit = (value) => {
+    if (Array.isArray(value)) {
+      value.forEach((item) => {
+        if (typeof item === 'string') explicitGranted.add(item);
+        else if (item && typeof item.code === 'string') {
+          if (item.granted === false || item.value === false) explicitDenied.add(item.code);
+          else explicitGranted.add(item.code);
+        }
+      });
+      return;
+    }
+    if (value && typeof value === 'object') {
+      Object.entries(value).forEach(([code, v]) => {
+        if (v === true) explicitGranted.add(code);
+        else if (v === false) explicitDenied.add(code);
+      });
+    }
+  };
   const collectRoot = (root) => {
     if (!root || typeof root !== 'object') return;
     collect(root.permissions);
@@ -174,13 +200,39 @@ export function parseEffectivePermissions(res) {
     collect(root.overrides, false); // false entries land in denied
     collect(root.denied, true);
     collect(root.denied_permissions, true);
+    // Dedicated explicit-grant fields: when present (even empty) they
+    // are the authority on what was explicitly granted to this user.
+    ['explicit_permissions', 'explicit_grants', 'explicit_permission_grants', 'explicit']
+      .forEach((key) => {
+        if (key in root) { hasExplicitData = true; collectExplicit(root[key]); }
+      });
+    // A direct eligibility flag from the backend is explicit data too.
+    ['can_manage_protection', 'can_manage_user_protection',
+      'permissions_manage_explicit', 'explicit_permissions_manage']
+      .forEach((key) => {
+        if (typeof root[key] === 'boolean') {
+          hasExplicitData = true;
+          if (root[key]) explicitGranted.add(PERMISSIONS_MANAGE_CODE);
+          else explicitDenied.add(PERMISSIONS_MANAGE_CODE);
+        }
+      });
+    // Per-user overrides are explicit grants/denies written for this
+    // person; they are evidence, but their absence alone does not
+    // negate an effective grant (the grant may come via the job).
+    collectExplicit(root.overrides);
+    collectExplicit(root.permission_overrides);
+    collectExplicit(root.user_permissions);
   };
   const root = res && typeof res === 'object' ? res : {};
   collectRoot(root);
   if (root.data && typeof root.data === 'object' && !Array.isArray(root.data)) collectRoot(root.data);
   else collect(root.data);
   denied.forEach((code) => granted.delete(code)); // deny wins, always
-  return { granted, denied, known };
+  explicitDenied.forEach((code) => explicitGranted.delete(code));
+  return {
+    granted, denied, known,
+    explicitGranted, explicitDenied, hasExplicitData,
+  };
 }
 
 export function effectivePermissionCodes(res) {
@@ -221,6 +273,39 @@ export function canManagePermissions(user, myCodes, deniedCodes, knownCodes) {
 
 export function canManageSettings(user, myCodes, deniedCodes, knownCodes) {
   return hasPermission(user, myCodes, SETTINGS_MANAGE_CODE, deniedCodes, knownCodes);
+}
+
+// «حماية هذا المستخدم» eligibility (Ahmed, 2026-12-22): ONLY an
+// admin who was EXPLICITLY granted «إدارة الصلاحيات»
+// (permissions.manage) may see or use the protection option —
+// turning it on AND stopping it. Everyone else (non-admins, admins
+// without the explicit grant, the protected user themself) must not
+// see it at all: absent from the DOM, no disabled placeholder.
+// Unlike hasPermission there is NO admin-role fallback here and no
+// self exception: before the permissions load settles, or when the
+// grant is not proven, the answer is false (fail closed, no flash).
+// An explicit deny always wins, exactly like every other surface.
+export function canManageUserProtection(user, myCodes, deniedCodes, knownCodes, explicitState) {
+  if (!user || user.role !== 'admin') return false;
+  const code = PERMISSIONS_MANAGE_CODE;
+  const fromUser = parseEffectivePermissions(user);
+  if (deniedCodes?.has?.(code) || fromUser.denied.has(code)) return false;
+  if (explicitState?.denied?.has?.(code) || fromUser.explicitDenied.has(code)) return false;
+  // Effective map says the code is present but not granted (explicit
+  // deny or no explicit grant on the backend): not eligible, even if
+  // a stale explicit flag rode along on the user object.
+  if (knownCodes?.has?.(code) && !myCodes?.has?.(code)) return false;
+  const explicitGranted = explicitState?.granted?.has?.(code) || fromUser.explicitGranted.has(code);
+  if (explicitGranted) return true;
+  // The backend sent dedicated explicit-grant data and this code is
+  // not in it: the effective true (if any) is only a role default,
+  // which is not enough for protection.
+  if (explicitState?.hasExplicitData || fromUser.hasExplicitData) return false;
+  // No explicit data in the payload: the loaded effective map is the
+  // authority (the backend serves permissions.manage true only for
+  // an explicit grant). Require it to be actually present and true —
+  // never infer it from the admin role.
+  return myCodes?.has?.(code) === true;
 }
 
 // Plain Arabic/English names for blocked-route messages — never codes.
@@ -274,8 +359,10 @@ export function permissionDeniedMessage(code, lang) {
 // ---------- Protected users («حماية هذا المستخدم») ----------
 // A protected user cannot be edited, activated/suspended, deleted,
 // have their permissions changed, or have their password changed by
-// anyone else — only the protected user themself may act on their
-// own account (including turning the protection off).
+// anyone else. The protection option itself (on and off) belongs
+// only to an admin with an explicit permissions.manage grant — see
+// canManageUserProtection above; for everyone else it does not
+// exist in the UI, and the API may omit is_protected entirely.
 export const PROTECTED_USER_MESSAGE_AR = 'هذا المستخدم محمي، لا يمكن التعديل عليه';
 export const PROTECTED_USER_MESSAGE_EN = 'This user is protected and cannot be modified';
 

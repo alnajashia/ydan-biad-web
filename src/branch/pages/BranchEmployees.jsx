@@ -16,7 +16,11 @@ import {
 import { ShieldCheck } from 'lucide-react';
 
 function ProtectedBadge({ target }) {
-  if (!isProtectedUser(target)) return null;
+  // Protection is visible only to an admin with an explicit
+  // permissions.manage grant; branch staff never see the badge
+  // (and the API may omit is_protected for them entirely).
+  const { canManageUserProtection } = useAuth();
+  if (!canManageUserProtection || !isProtectedUser(target)) return null;
   return (
     <span className="badge amber" title={PROTECTED_USER_MESSAGE_AR} style={{ marginInlineStart: 8 }}>
       <ShieldCheck size={13} aria-hidden="true" /> محمي
