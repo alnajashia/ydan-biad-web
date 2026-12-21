@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useAuth } from '../auth/AuthContext';
 import { courierAssignmentApi, employeeApi } from '../api/endpoints';
 import { ErrorBox, Field } from './ui';
 import { CourierSelect } from './roster';
@@ -29,6 +30,7 @@ import { SHIPMENT_STATUSES, WAREHOUSE_STATES, fmtMoney, fmtNum, label } from '..
 // - «تحويل إلى المخزن»: step 1 of 2 — creates a PENDING transfer; the
 //   shipment stays at_source_branch until the keeper confirms it.
 export default function ShipmentActions({ shipment, onChanged }) {
+  const { hasPermission } = useAuth();
   const [code, setCode] = useState('');
   const [codeErrors, setCodeErrors] = useState(null);
   const [receiptWeight, setReceiptWeight] = useState('');
@@ -120,6 +122,7 @@ export default function ShipmentActions({ shipment, onChanged }) {
       {/* Receive from the courier, or from the customer at the counter
           for a branch dropoff. The actual weight is entered here so
           the price is calculated at receipt. */}
+      {hasPermission('shipments.custody') && (
       <form onSubmit={verify} style={{ marginBottom: 16 }}>
         <Field
           label={isDropoff && s.status === 'awaiting_pickup'
@@ -168,6 +171,7 @@ export default function ShipmentActions({ shipment, onChanged }) {
           </p>
         )}
       </form>
+      )}
 
       {/* Standalone weighing/correction while the shipment is in this
           branch, before it departs (e.g. received earlier unweighed). */}
@@ -177,7 +181,7 @@ export default function ShipmentActions({ shipment, onChanged }) {
 
       {/* Hand over to the delivery courier — enabled only while the
           shipment is physically in this branch as destination. */}
-      {inBranchAsDestination ? (
+      {!hasPermission('shipments.assign_courier') ? null : inBranchAsDestination ? (
         <form onSubmit={assign('delivery')} style={{ marginBottom: 16 }}>
           <CourierSelect
             label="تسليم الشحنة — إسناد موصّل توصيل" name="delivery_courier_id"
@@ -198,7 +202,7 @@ export default function ShipmentActions({ shipment, onChanged }) {
         </div>
       )}
 
-      {canTransfer && (
+      {canTransfer && hasPermission('warehouse.transfer') && (
         <div style={{ marginBottom: 16 }}>
           <button
             className="btn"
@@ -214,7 +218,7 @@ export default function ShipmentActions({ shipment, onChanged }) {
       )}
 
       {/* Courier assignment: pickup (sender side) */}
-      {canAssignPickup && (
+      {canAssignPickup && hasPermission('shipments.assign_courier') && (
         <form onSubmit={assign('pickup')} style={{ marginBottom: 14 }}>
           <CourierSelect
             label="إسناد موصّل استلام (الشحنة عند المرسل)" name="pickup_courier_id"

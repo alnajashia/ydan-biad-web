@@ -11,16 +11,20 @@ import {
   statusBadgeClass,
 } from '../utils/labels';
 import { changed, filled } from '../utils/formState';
+import { useAuth } from '../auth/AuthContext';
 
 export default function Locations() {
   const { tr } = useLang();
+  const { hasPermission } = useAuth();
   const [tab, setTab] = useState('branches');
+  // A denied permission removes its whole tab, not just its buttons.
   const tabs = [
-    { key: 'branches', text: tr('الفروع', 'Branches') },
-    { key: 'cities', text: tr('المدن', 'Cities') },
-    { key: 'districts', text: tr('المديريات', 'Districts') },
-    { key: 'prices', text: tr('أسعار الشحن', 'Shipping Rates') },
-  ];
+    { key: 'branches', text: tr('الفروع', 'Branches'), permissions: ['branches.view', 'branches.manage'] },
+    { key: 'cities', text: tr('المدن', 'Cities'), permissions: ['locations.manage'] },
+    { key: 'districts', text: tr('المديريات', 'Districts'), permissions: ['locations.manage'] },
+    { key: 'prices', text: tr('أسعار الشحن', 'Shipping Rates'), permissions: ['prices.manage'] },
+  ].filter((t) => t.permissions.some((code) => hasPermission(code)));
+  const activeTab = tabs.some((t) => t.key === tab) ? tab : tabs[0]?.key;
 
   return (
     <div>
@@ -30,15 +34,15 @@ export default function Locations() {
       </div>
       <div className="tabs ui-segmented-tabs">
         {tabs.map((t) => (
-          <button key={t.key} className={tab === t.key ? 'active' : ''} onClick={() => setTab(t.key)}>
+          <button key={t.key} className={activeTab === t.key ? 'active' : ''} onClick={() => setTab(t.key)}>
             {t.text}
           </button>
         ))}
       </div>
-      {tab === 'branches' && <BranchesTab />}
-      {tab === 'cities' && <CitiesTab />}
-      {tab === 'districts' && <DistrictsTab />}
-      {tab === 'prices' && <PricesTab />}
+      {activeTab === 'branches' && <BranchesTab />}
+      {activeTab === 'cities' && <CitiesTab />}
+      {activeTab === 'districts' && <DistrictsTab />}
+      {activeTab === 'prices' && <PricesTab />}
     </div>
   );
 }
@@ -50,14 +54,14 @@ function useCities() {
   return { ...cities, items, byId };
 }
 
-function CrudShell({ addLabel, list, columns, renderRow, onAdd, notice, actionError, items, filters }) {
+function CrudShell({ addLabel, list, columns, renderRow, onAdd, notice, actionError, items, filters, canAdd = true }) {
   const { tr } = useLang();
   return (
     <div>
       {notice && <div className="alert ok">{notice}</div>}
       <ErrorBox error={actionError} />
       <div className="toolbar ui-list-toolbar">
-        <button className="btn primary" onClick={onAdd}>{addLabel}</button>
+        {canAdd && <button className="btn primary" onClick={onAdd}>{addLabel}</button>}
         {filters}
       </div>
       {!list.loading && items && (
@@ -201,6 +205,7 @@ function ShipmentPermissionsMatrix({ value, onChange }) {
 
 function BranchesTab() {
   const { lang, tr, locName } = useLang();
+  const { hasPermission } = useAuth();
   const list = useFetch(() => locationsApi.branches(1, 100));
   const cities = useCities();
   const districts = useFetch(() => fetchAllDistricts());
@@ -257,6 +262,7 @@ function BranchesTab() {
   return (
     <>
       <CrudShell
+        canAdd={hasPermission('branches.manage')}
         addLabel={tr('+ فرع جديد', '+ New Branch')}
         list={list}
         items={filtered}
@@ -303,9 +309,11 @@ function BranchesTab() {
             <td>{b.address_details || '—'}</td>
             <td>
               <div className="btn-row">
+                {hasPermission('branches.manage') && (<>
                 <button className="btn small" onClick={() => setPermissionsForm(b)}>{tr('صلاحيات الشحنات', 'Shipment Permissions')}</button>
                 <button className="btn small" onClick={() => setForm(b)}>{tr('تعديل', 'Edit')}</button>
                 <button className="btn small danger" disabled={!!busyId} onClick={() => remove(b)}>{busyId === b.id ? tr('جارٍ الحذف…', 'Deleting…') : tr('حذف', 'Delete')}</button>
+                </>)}
               </div>
             </td>
           </tr>
@@ -531,6 +539,7 @@ function BranchForm({ branch, cities, employees, empName, onClose, onDone }) {
 /* ------------------------------ Cities ------------------------------ */
 function CitiesTab() {
   const { lang, tr, locName } = useLang();
+  const { hasPermission } = useAuth();
   const list = useFetch(() => locationsApi.cities(1, 100));
   const [q, setQ] = useState('');
   const [fPrice, setFPrice] = useState('');
@@ -557,6 +566,7 @@ function CitiesTab() {
   return (
     <>
       <CrudShell
+        canAdd={hasPermission('locations.manage')}
         addLabel={tr('+ مدينة جديدة', '+ New City')}
         list={list}
         items={filtered}
@@ -583,8 +593,10 @@ function CitiesTab() {
             <td>{c.delivery_price != null ? fmtMoney(c.delivery_price, lang) : '—'}</td>
             <td>
               <div className="btn-row">
+                {hasPermission('locations.manage') && (<>
                 <button className="btn small" onClick={() => setForm(c)}>{tr('تعديل', 'Edit')}</button>
                 <button className="btn small danger" disabled={!!busyId} onClick={() => remove(c)}>{busyId === c.id ? tr('جارٍ الحذف…', 'Deleting…') : tr('حذف', 'Delete')}</button>
+                </>)}
               </div>
             </td>
           </tr>
@@ -616,6 +628,7 @@ function CitiesTab() {
 /* ------------------------------ Districts ------------------------------ */
 function DistrictsTab() {
   const { lang, tr, locName } = useLang();
+  const { hasPermission } = useAuth();
   const cities = useCities();
   const [cityId, setCityId] = useState('');
   const list = useFetch(
@@ -657,6 +670,7 @@ function DistrictsTab() {
         </Field>
       </div>
       <CrudShell
+        canAdd={hasPermission('locations.manage')}
         addLabel={tr('+ مديرية جديدة', '+ New District')}
         list={list}
         items={filtered}
@@ -684,8 +698,10 @@ function DistrictsTab() {
             <td>{d.delivery_price != null ? fmtMoney(d.delivery_price, lang) : '—'}</td>
             <td>
               <div className="btn-row">
+                {hasPermission('locations.manage') && (<>
                 <button className="btn small" onClick={() => setForm(d)}>{tr('تعديل', 'Edit')}</button>
                 <button className="btn small danger" disabled={!!busyId} onClick={() => remove(d)}>{busyId === d.id ? tr('جارٍ الحذف…', 'Deleting…') : tr('حذف', 'Delete')}</button>
+                </>)}
               </div>
             </td>
           </tr>
@@ -763,6 +779,7 @@ function DistrictForm({ district, cities, onClose, onDone }) {
 /* ------------------------------ Prices ------------------------------ */
 function PricesTab() {
   const { lang, tr, locName } = useLang();
+  const { hasPermission } = useAuth();
   const list = useFetch(() => locationsApi.prices(1, 100));
   const cities = useCities();
   const [q, setQ] = useState('');
@@ -792,6 +809,7 @@ function PricesTab() {
   return (
     <>
       <CrudShell
+        canAdd={hasPermission('prices.manage')}
         addLabel={tr('+ سعر شحن جديد', '+ New Rate')}
         list={list}
         items={filtered}
@@ -820,8 +838,10 @@ function PricesTab() {
             <td>{p.price_per_kg != null ? fmtMoney(p.price_per_kg, lang) : '—'}</td>
             <td>
               <div className="btn-row">
+                {hasPermission('prices.manage') && (<>
                 <button className="btn small" onClick={() => setForm(p)}>{tr('تعديل', 'Edit')}</button>
                 <button className="btn small danger" disabled={!!busyId} onClick={() => remove(p)}>{busyId === p.id ? tr('جارٍ الحذف…', 'Deleting…') : tr('حذف', 'Delete')}</button>
+                </>)}
               </div>
             </td>
           </tr>

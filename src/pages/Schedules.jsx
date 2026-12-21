@@ -3,12 +3,14 @@ import { useFetch, pageOf } from '../hooks/useFetch';
 import { holidaysApi, locationsApi, workingDaysApi } from '../api/endpoints';
 import { Empty, ErrorBox, Field, Modal, Select, Spinner, optionsFromList } from '../components/ui';
 import { useLang } from '../i18n/LanguageContext';
+import { useAuth } from '../auth/AuthContext';
 import { DatePicker } from '../components/fields';
 import { WEEKDAYS, fmtDate, label } from '../utils/labels';
 import { filled } from '../utils/formState';
 
 export default function Schedules() {
   const { tr } = useLang();
+  const { hasPermission } = useAuth();
   const [tab, setTab] = useState('holidays');
   return (
     <div>
@@ -42,6 +44,7 @@ function useBranches() {
 /* ------------------------------ Holidays ------------------------------ */
 function HolidaysTab() {
   const { lang, tr } = useLang();
+  const { hasPermission } = useAuth();
   const { items: branches, byId } = useBranches();
   const [branchFilter, setBranchFilter] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -86,9 +89,11 @@ function HolidaysTab() {
             ]}
           />
         </Field>
-        <button className="btn primary" onClick={() => setShowForm(true)}>
-          {tr('+ عطلة جديدة', '+ New Holiday')}
-        </button>
+        {hasPermission('schedules.manage') && (
+          <button className="btn primary" onClick={() => setShowForm(true)}>
+            {tr('+ عطلة جديدة', '+ New Holiday')}
+          </button>
+        )}
       </div>
 
       <div className="card">
@@ -117,9 +122,11 @@ function HolidaysTab() {
                         : (byId.get(h.branch_id)?.name || tr('فرع غير معروف', 'Unknown Branch'))}
                     </td>
                     <td>
-                      <button className="btn small danger" disabled={!!busyId} onClick={() => remove(h)}>
-                        {busyId === h.id ? tr('جارٍ الحذف…', 'Deleting…') : tr('حذف', 'Delete')}
-                      </button>
+                      {hasPermission('schedules.manage') && (
+                        <button className="btn small danger" disabled={!!busyId} onClick={() => remove(h)}>
+                          {busyId === h.id ? tr('جارٍ الحذف…', 'Deleting…') : tr('حذف', 'Delete')}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -265,6 +272,7 @@ function WorkingDaysTab() {
 
 function WorkingDayRow({ branchId, day }) {
   const { lang, tr } = useLang();
+  const { hasPermission } = useAuth();
   const [isOpen, setIsOpen] = useState(!!day.is_open);
   const [openTime, setOpenTime] = useState(day.open_time || '08:00');
   const [closeTime, setCloseTime] = useState(day.close_time || '16:00');
@@ -317,9 +325,11 @@ function WorkingDayRow({ branchId, day }) {
       </td>
       <td>
         <div className="btn-row">
+          {hasPermission('schedules.manage') && (
           <button className="btn small primary" disabled={busy || !dirty} onClick={save}>
             {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ', 'Save')}
           </button>
+          )}
           {dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           {notice && !dirty && <span style={{ color: 'var(--ok)', fontSize: 12.5 }}>{notice}</span>}
         </div>

@@ -9,7 +9,7 @@ import { useAuth } from '../auth/AuthContext';
 
 export default function Jobs() {
   const { tr } = useLang();
-  const { canManagePermissions } = useAuth();
+  const { canManagePermissions, hasPermission } = useAuth();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [permissionsJob, setPermissionsJob] = useState(null);
@@ -46,9 +46,11 @@ export default function Jobs() {
       {notice && <div className="alert ok">{notice}</div>}
       <ErrorBox error={actionError} />
       <div className="toolbar ui-list-toolbar">
-        <button className="btn primary" onClick={() => { setEditing(null); setShowForm(true); }}>
-          {tr('+ وظيفة جديدة', '+ New Job')}
-        </button>
+        {hasPermission('jobs.manage') && (
+          <button className="btn primary" onClick={() => { setEditing(null); setShowForm(true); }}>
+            {tr('+ وظيفة جديدة', '+ New Job')}
+          </button>
+        )}
       </div>
 
       <div className="card">
@@ -70,17 +72,21 @@ export default function Jobs() {
                     <td>{job.name}</td>
                     <td>
                       <div className="btn-row">
-                        <button className="btn small" onClick={() => { setEditing(job); setShowForm(true); }}>
-                          {tr('تعديل الاسم', 'Rename')}
-                        </button>
+                        {hasPermission('jobs.manage') && (
+                          <button className="btn small" onClick={() => { setEditing(job); setShowForm(true); }}>
+                            {tr('تعديل الاسم', 'Rename')}
+                          </button>
+                        )}
                         {canManagePermissions && (
                           <button className="btn small" onClick={() => setPermissionsJob(job)}>
                             {tr('الصلاحيات', 'Permissions')}
                           </button>
                         )}
-                        <button className="btn small danger" disabled={!!busyId} onClick={() => remove(job)}>
-                          {busyId === job.id ? tr('جارٍ الحذف…', 'Deleting…') : tr('حذف', 'Delete')}
-                        </button>
+                        {hasPermission('jobs.manage') && (
+                          <button className="btn small danger" disabled={!!busyId} onClick={() => remove(job)}>
+                            {busyId === job.id ? tr('جارٍ الحذف…', 'Deleting…') : tr('حذف', 'Delete')}
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

@@ -29,38 +29,48 @@ import { notificationsApi } from '../api/endpoints';
 import { ROLES, label } from '../utils/labels';
 import { useLang } from '../i18n/LanguageContext';
 
-// Admin-only navigation.
+// Admin navigation, each entry gated by its permission (any-of):
+// an explicit deny — against an admin too — removes the entry (and
+// the search result) completely. Notifications have no catalog code.
 const ADMIN_NAV = [
   { sectionKey: 'sections.general' },
-  { href: '#/admin/dashboard', labelKey: 'nav.dashboard', icon: LayoutDashboard },
-  { href: '#/admin/reports', labelKey: 'nav.reports', icon: BarChart3 },
-  { href: '#/admin/shipments', labelKey: 'nav.shipments', icon: Package },
+  { href: '#/admin/dashboard', labelKey: 'nav.dashboard', icon: LayoutDashboard, permissions: ['reports.view'] },
+  { href: '#/admin/reports', labelKey: 'nav.reports', icon: BarChart3, permissions: ['reports.view'] },
+  { href: '#/admin/shipments', labelKey: 'nav.shipments', icon: Package, permissions: ['shipments.view'] },
   { sectionKey: 'sections.management' },
-  { href: '#/admin/users', labelKey: 'nav.users', icon: Users },
-  { href: '#/admin/employees', labelKey: 'nav.employees', icon: UserCheck },
-  { href: '#/admin/jobs', labelKey: 'nav.jobs', icon: Briefcase },
-  { href: '#/admin/locations', labelKey: 'nav.locations', icon: MapPin },
-  { href: '#/admin/fleet', labelKey: 'nav.fleet', icon: Truck },
+  { href: '#/admin/users', labelKey: 'nav.users', icon: Users, permissions: ['users.view'] },
+  { href: '#/admin/employees', labelKey: 'nav.employees', icon: UserCheck, permissions: ['employees.view'] },
+  { href: '#/admin/jobs', labelKey: 'nav.jobs', icon: Briefcase, permissions: ['jobs.manage'] },
+  { href: '#/admin/locations', labelKey: 'nav.locations', icon: MapPin, permissions: ['branches.view', 'branches.manage', 'locations.manage', 'prices.manage'] },
+  { href: '#/admin/fleet', labelKey: 'nav.fleet', icon: Truck, permissions: ['vehicles.manage', 'vehicle_types.manage', 'drivers.view'] },
   { sectionKey: 'sections.operations' },
-  { href: '#/admin/trips', labelKey: 'nav.trips', icon: Navigation },
-  { href: '#/admin/parcel-types', labelKey: 'nav.parcelTypes', icon: Box },
-  { href: '#/admin/schedules', labelKey: 'nav.schedules', icon: CalendarClock },
+  { href: '#/admin/trips', labelKey: 'nav.trips', icon: Navigation, permissions: ['trips.manage'] },
+  { href: '#/admin/parcel-types', labelKey: 'nav.parcelTypes', icon: Box, permissions: ['parcel_types.manage'] },
+  { href: '#/admin/schedules', labelKey: 'nav.schedules', icon: CalendarClock, permissions: ['schedules.manage'] },
   { href: '#/admin/notifications', labelKey: 'nav.notifications', icon: Bell },
-  { href: '#/admin/sms-gateway', labelKey: 'nav.smsGateway', icon: Smartphone },
-  { href: '#/admin/role-permissions', labelKey: 'nav.rolePermissions', icon: ShieldCheck },
+  { href: '#/admin/sms-gateway', labelKey: 'nav.smsGateway', icon: Smartphone, permissions: ['settings.manage'] },
+  { href: '#/admin/role-permissions', labelKey: 'nav.rolePermissions', icon: ShieldCheck, permissions: ['permissions.manage'] },
 ];
 
 export default function Layout({ route, children }) {
-  const { user, logout, loggingOut, isAdmin, canManagePermissions } = useAuth();
+  const { user, logout, loggingOut, isAdmin, canManagePermissions, hasPermission } = useAuth();
   // A non-admin holder of «إدارة الصلاحيات» reaches only the
   // role-permissions page here; every other admin entry point stays
-  // hidden. The role-permissions entry itself exists only for the
-  // admin or a permissions.manage holder.
-  const visibleNav = ADMIN_NAV.filter((item) => {
-    if (item.sectionKey) return isAdmin;
-    if (item.href === '#/admin/role-permissions') return canManagePermissions;
-    return isAdmin;
-  });
+  // hidden. For an admin, each entry exists only while its
+  // permission is not explicitly denied. Empty sections disappear.
+  const visibleNav = (() => {
+    const items = ADMIN_NAV.filter((item) => {
+      if (item.sectionKey) return true;
+      if (item.href === '#/admin/role-permissions') return canManagePermissions;
+      if (!isAdmin) return false;
+      return !item.permissions || item.permissions.some((code) => hasPermission(code));
+    });
+    return items.filter((item, i) => !item.sectionKey
+      || items.slice(i + 1).some((next) => !next.sectionKey
+        && items.indexOf(next) < (items.findIndex((x, j) => j > i && x.sectionKey) === -1
+          ? items.length
+          : items.findIndex((x, j) => j > i && x.sectionKey))));
+  })();
   const { lang, toggleLang, t } = useLang();
   const [unread, setUnread] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
@@ -99,7 +109,7 @@ export default function Layout({ route, children }) {
         ...item,
         text: t(item.labelKey),
       })),
-    [lang, isAdmin, canManagePermissions], // eslint-disable-line react-hooks/exhaustive-deps
+    [lang, isAdmin, canManagePermissions, visibleNav], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const searchMatches = useMemo(() => {

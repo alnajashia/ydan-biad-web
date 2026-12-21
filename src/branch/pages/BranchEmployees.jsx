@@ -33,7 +33,7 @@ function ProtectedBadge({ target }) {
 // sees or types a raw user/job id (Ahmed, 2026-12-17). Delete stays
 // admin-only: no delete button here.
 export default function BranchEmployees() {
-  const { user: viewer } = useAuth();
+  const { user: viewer, hasPermission } = useAuth();
   const { branch, branchName } = useMyBranch();
   const [showForm, setShowForm] = useState(false);
   const [viewing, setViewing] = useState(null);
@@ -108,7 +108,7 @@ export default function BranchEmployees() {
           </button>
         )}
         <span className="hint" role="status">{visible.length} من {items.length} موظف</span>
-        <button className="btn primary ui-toolbar-end" onClick={() => setShowForm(true)}>+ موظف جديد</button>
+        {hasPermission('employees.create') && <button className="btn primary ui-toolbar-end" onClick={() => setShowForm(true)}>+ موظف جديد</button>}
       </div>
 
       <div className="card">
@@ -136,7 +136,7 @@ export default function BranchEmployees() {
                       </span>
                     </td>
                     <td>
-                      <button className="btn small" onClick={() => setViewing(emp)}>عرض</button>
+                      {hasPermission('employees.view') && <button className="btn small" onClick={() => setViewing(emp)}>عرض</button>}
                     </td>
                   </tr>
                 ))}
@@ -174,9 +174,11 @@ export default function BranchEmployees() {
             <div className="alert error" style={{ marginTop: 12 }}>{PROTECTED_USER_MESSAGE_AR}</div>
           )}
           <div className="btn-row" style={{ marginTop: 12 }}>
+            {hasPermission('users.edit') && (
             <span title={isProtectedFromViewer(viewing.user || viewing, viewer) ? PROTECTED_USER_MESSAGE_AR : undefined} style={{ display: 'inline-flex' }}>
               <button className="btn" disabled={resetBusy || isProtectedFromViewer(viewing.user || viewing, viewer)} onClick={() => resetPassword(viewing)}>{resetBusy ? 'جارٍ الإرسال…' : 'إعادة تعيين كلمة المرور'}</button>
             </span>
+            )}
           </div>
         </Modal>
       )}

@@ -173,8 +173,8 @@ export function PermissionsModal({ title, subtitle, fetchOverrides, saveOverride
       <Modal title={title} onClose={onClose} wide>
         <div className="alert error">
           {tr(
-            'هذه الصفحة خاصة بمدير النظام أو بمن لديه صلاحية «إدارة الصلاحيات». تواصل مع مدير النظام إذا كنت تحتاج هذه الصلاحية.',
-            'This page is for the system admin or holders of the "Manage Permissions" permission. Ask the system admin if you need it.',
+            'ليست لديك صلاحية «إدارة الصلاحيات»، لذلك هذه الصفحة غير متاحة لك. تواصل مع مدير النظام إذا كنت تحتاج هذه الصلاحية.',
+            'You do not have the "Manage Permissions" permission, so this page is not available to you. Ask the system admin if you need it.',
           )}
         </div>
         <div className="btn-row" style={{ marginTop: 8 }}>

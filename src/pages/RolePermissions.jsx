@@ -116,8 +116,8 @@ export default function RolePermissions() {
         <h1 className="page-title">{tr('إدارة الصلاحيات', 'Manage Permissions')}</h1>
         <div className="alert error">
           {tr(
-            'هذه الصفحة خاصة بمدير النظام أو بمن لديه صلاحية «إدارة الصلاحيات». تواصل مع مدير النظام إذا كنت تحتاج هذه الصلاحية.',
-            'This page is for the system admin or holders of the "Manage Permissions" permission. Ask the system admin if you need it.',
+            'ليست لديك صلاحية «إدارة الصلاحيات»، لذلك هذه الصفحة غير متاحة لك. تواصل مع مدير النظام إذا كنت تحتاج هذه الصلاحية.',
+            'You do not have the "Manage Permissions" permission, so this page is not available to you. Ask the system admin if you need it.',
           )}
         </div>
       </div>
@@ -129,8 +129,8 @@ export default function RolePermissions() {
       <h1 className="page-title">{tr('الصلاحيات الافتراضية لكل دور', 'Default Permissions by Role')}</h1>
       <div className="page-sub">
         {tr(
-          'اختر الدور ثم حدّد ما يستطيع أصحابه فعله افتراضياً. التخصيص الخاص بموظف أو وظيفة يتقدم على هذه الافتراضيات. مدير النظام يملك كل الصلاحيات دائماً فلا يظهر هنا.',
-          'Pick a role and set what its members can do by default. Per-employee or per-job overrides take precedence. The system admin always has every permission, so is not listed.',
+          'اختر الدور ثم حدّد ما يستطيع أصحابه فعله افتراضياً. التخصيص الخاص بموظف أو وظيفة يتقدم على هذه الافتراضيات، والمنع الصريح يتقدم على كل منح. مدير النظام لا يظهر هنا لأن صلاحياته تُمنح أو تُمنع عنه شخصياً من صفحة المستخدمين.',
+          'Pick a role and set what its members can do by default. Per-employee or per-job overrides take precedence, and an explicit deny beats every grant. The system admin is not listed because his permissions are granted or denied personally from the Users page.',
         )}
       </div>
 
