@@ -80,6 +80,62 @@ export function isArabicText(text) {
   return typeof text === 'string' && ARABIC_RE.test(text);
 }
 
+// «حماية هذا المستخدم» refusal (Ahmed, 2026-12-22): protecting an
+// account that does not hold «إدارة الصلاحيات» is refused by the
+// backend with this exact Arabic explanation. It must reach the user
+// word for word — never a generic validation/server message — in
+// whichever Laravel shape it arrives: { message }, a 422
+// { message, errors: { is_protected: [...] } }, the same under any
+// other errors key, or nested in the raw payload. The switch has no
+// ordinary field-error slot, so the modals extract it with
+// protectionRefusalMessage() and render it right under the switch.
+export const PROTECTION_REQUIRES_PERMISSIONS_MANAGE_AR =
+  'لا يمكن حماية هذا المستخدم لأنه لا يملك صلاحية إدارة الصلاحيات. فعّل له صلاحية إدارة الصلاحيات أولاً، ثم حاول حماية حسابه مجدداً.';
+
+const PROTECTION_REFUSAL_RE =
+  /لا يمكن حماية هذا المستخدم|حماية[^.]*لا يملك صلاحية إدارة الصلاحيات/;
+
+export function isProtectionRefusalText(text) {
+  return typeof text === 'string' && PROTECTION_REFUSAL_RE.test(text);
+}
+
+function errorTextsOf(source, out) {
+  if (!source || typeof source !== 'object') return;
+  if (typeof source.message === 'string' && source.message.trim()) {
+    out.push(source.message.trim());
+  }
+  if (source.errors && typeof source.errors === 'object') {
+    for (const list of Object.values(source.errors)) {
+      for (const item of Array.isArray(list) ? list : [list]) {
+        if (typeof item === 'string' && item.trim()) out.push(item.trim());
+      }
+    }
+  }
+}
+
+// Exact server wording of the protection refusal, or null. Accepts an
+// ApiError, a raw payload, or a modal's { message, errors, payload }
+// composite of its banner + field-error state. Any Arabic error filed
+// under is_protected also counts, so a wording variant from the
+// backend still surfaces under the switch instead of vanishing.
+export function protectionRefusalMessage(err) {
+  if (!err || typeof err !== 'object') return null;
+  const texts = [];
+  errorTextsOf(err, texts);
+  errorTextsOf(err.payload, texts);
+  const exact = texts.find((text) => isProtectionRefusalText(text));
+  if (exact) return exact;
+  for (const holder of [err, err.payload]) {
+    const list = holder?.errors?.is_protected;
+    for (const item of Array.isArray(list) ? list : [list]) {
+      if (typeof item === 'string' && item.trim() && isArabicText(item)) {
+        return item.trim();
+      }
+    }
+  }
+  return null;
+}
+
 // Plain field names for error messages — the user sees «رقم الهاتف»,
 // never a raw field name or ID (standing rule: no raw IDs in the UI).
 export const FIELD_LABELS = {
@@ -111,6 +167,7 @@ export const FIELD_LABELS = {
     end_date: 'تاريخ الانتهاء', weekday: 'اليوم', title: 'العنوان',
     address: 'العنوان', receiver_name: 'اسم المستلم',
     sender_name: 'اسم المرسل', device_id: 'الجهاز',
+    is_protected: 'حماية هذا المستخدم',
   },
   en: {
     phone: 'Phone number', receiver_phone: 'Receiver phone number',
@@ -140,6 +197,7 @@ export const FIELD_LABELS = {
     end_date: 'End date', weekday: 'Day', title: 'Title',
     address: 'Address', receiver_name: 'Receiver name',
     sender_name: 'Sender name', device_id: 'Device',
+    is_protected: 'Protect this user',
   },
 };
 
@@ -494,6 +552,15 @@ export function localizeApiMessage(message, lang, {
   const arabicSpecific = lang !== 'en' && isArabicText(text)
     && !isGenericArabic(text);
 
+  // Protection refusal: the backend's exact Arabic explanation, always
+  // as sent — no status/kind mapping may replace it with a generic.
+  if (isProtectionRefusalText(text)) return text;
+  const refusalInErrors = protectionRefusalMessage({ errors });
+  if (refusalInErrors && (status === 422 || !text
+    || /given data was invalid|validation/i.test(text))) {
+    return refusalInErrors;
+  }
+
   // 429: always state the wait when the server gave one.
   if (status === 429 || kind === 'tooManyAttempts') {
     return tooManyMessage(text, lang, retryAfterSeconds);
@@ -571,6 +638,8 @@ export function localizeFieldErrors(errors, lang, { retryAfterSeconds } = {}) {
     const items = Array.isArray(list) ? list : [list];
     out[field] = items.map((item) => {
       const text = typeof item === 'string' ? item.trim() : '';
+      // Protection refusal stays word for word (see above).
+      if (isProtectionRefusalText(text)) return text;
       const kind = classify(text);
       if (kind === 'tooManyAttempts') {
         return tooManyMessage(text, lang, retryAfterSeconds);

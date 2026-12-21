@@ -10,6 +10,7 @@ import {
   UserDetailModal, protectedMessage,
 } from './Users';
 import { isProtectedFromViewer, isProtectedUser } from '../utils/permissions';
+import { protectionRefusalMessage } from '../utils/apiErrors';
 import { GENDERS, IDENTITY_TYPES, USER_STATUSES, label, statusBadgeClass } from '../utils/labels';
 import { DatePicker, IdentityUpload, PasswordInput } from '../components/fields';
 import { Empty, ErrorBox, Field, Modal, Select, Spinner, optionsFromList } from '../components/ui';
@@ -307,6 +308,12 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
   const dirty = changed(initialForm, form) || !!front || !!back;
   const protectionChanged = showProtection
     && !!form.is_protected !== !!initialForm.is_protected;
+  // Same refused-protection surfacing as the user edit modal: the
+  // server's exact Arabic explanation under the switch, extracted
+  // from the 422 field errors / banner state (see Users.jsx).
+  const protectionError = protectionRefusalMessage({
+    message: error?.message, errors, payload: error?.payload,
+  });
   const canSave = isEdit
     ? dirty && (!blocked || protectionChanged)
     : mode === 'existing'
@@ -551,6 +558,7 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
           <ProtectionSwitch
             checked={form.is_protected}
             disabled={busy}
+            error={protectionError}
             onChange={(v) => setForm((f) => ({ ...f, is_protected: v }))}
           />
         )}

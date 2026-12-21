@@ -15,6 +15,7 @@ import {
   PROTECTED_USER_MESSAGE_AR, PROTECTED_USER_MESSAGE_EN,
   isProtectedFromViewer, isProtectedUser,
 } from '../utils/permissions';
+import { protectionRefusalMessage } from '../utils/apiErrors';
 
 /* ---------- Protected user («محمي») shared pieces ---------- */
 // Badge shown next to a protected user's name. Protection is
@@ -57,7 +58,7 @@ export function protectedMessage(tr) {
 // entirely, as if it did not exist (no disabled placeholder). The
 // guard lives here as well as at the call sites so no surface can
 // render it by mistake.
-export function ProtectionSwitch({ checked, onChange, disabled }) {
+export function ProtectionSwitch({ checked, onChange, disabled, error }) {
   const { tr } = useLang();
   const { canManageUserProtection } = useAuth();
   if (!canManageUserProtection) return null;
@@ -90,6 +91,12 @@ export function ProtectionSwitch({ checked, onChange, disabled }) {
             'When on, nobody else can edit, activate, suspend, or delete this user, or change their permissions or password. Only an admin explicitly granted "Manage Permissions" can turn protection on or off.',
           )}
         </div>
+        {/* Backend refusal (e.g. target lacks «إدارة الصلاحيات»):
+            the server's exact Arabic explanation, right under the
+            switch the admin just flipped — never a generic error. */}
+        {error && (
+          <div className="alert error" role="alert" style={{ marginTop: 8 }}>{error}</div>
+        )}
       </div>
     </div>
   );
@@ -624,6 +631,13 @@ export function EditUserModal({ user, cities, onClose, onDone }) {
   // hidden API field cannot be written back as false.
   const protectionChanged = showProtection
     && !!form.is_protected !== !!initialForm.is_protected;
+  // A refused protection change arrives as a 422 field error (or a
+  // plain message) and the switch has no field-error slot, so without
+  // this it would vanish behind the hidden banner. Extract the
+  // server's exact explanation from whichever state holds it.
+  const protectionError = protectionRefusalMessage({
+    message: error?.message, errors, payload: error?.payload,
+  });
 
   // Payload rules: status is sent only with the separate
   // «تفعيل/إيقاف المستخدمين» permission, so editing a user can
@@ -729,6 +743,7 @@ export function EditUserModal({ user, cities, onClose, onDone }) {
           <ProtectionSwitch
             checked={form.is_protected}
             disabled={busy}
+            error={protectionError}
             onChange={(v) => setForm((f) => ({ ...f, is_protected: v }))}
           />
         )}
