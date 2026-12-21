@@ -7,7 +7,8 @@ import {
 } from '../utils/apiErrors';
 import {
   PERMISSIONS_CHANGED_EVENT, USERS_ACTIVATE_CODE, USERS_EDIT_CODE,
-  canManagePermissions, canManageSettings, hasPermission,
+  canManagePermissions, canManageSettings, canManageUserProtection,
+  hasPermission,
   parseEffectivePermissions,
 } from '../utils/permissions';
 
@@ -73,6 +74,10 @@ export function AuthProvider({ children }) {
   const [myPermissions, setMyPermissions] = useState(null);
   const [deniedPermissions, setDeniedPermissions] = useState(() => new Set());
   const [knownPermissions, setKnownPermissions] = useState(null);
+  // Explicit-grant evidence from the same payload, for the
+  // «حماية هذا المستخدم» gate (admin + explicit permissions.manage
+  // only; see canManageUserProtection in utils/permissions).
+  const [explicitPermissions, setExplicitPermissions] = useState(null);
   const [permissionsLoaded, setPermissionsLoaded] = useState(false);
   const [permissionsLoading, setPermissionsLoading] = useState(
     () => Boolean(tokenStore.user),
@@ -86,6 +91,7 @@ export function AuthProvider({ children }) {
       setMyPermissions(null);
       setDeniedPermissions(new Set());
       setKnownPermissions(null);
+      setExplicitPermissions(null);
       permissionsLoadedRef.current = false;
       setPermissionsLoaded(false);
       setPermissionsLoading(false);
@@ -94,11 +100,17 @@ export function AuthProvider({ children }) {
     if (!permissionsLoadedRef.current) setPermissionsLoading(true);
     try {
       const res = await permissionsApi.mine();
-      const { granted, denied, known } = parseEffectivePermissions(res);
+      const {
+        granted, denied, known,
+        explicitGranted, explicitDenied, hasExplicitData,
+      } = parseEffectivePermissions(res);
       myPermissionsFetchedAtRef.current = Date.now();
       setMyPermissions(granted);
       setDeniedPermissions(denied);
       setKnownPermissions(known);
+      setExplicitPermissions({
+        granted: explicitGranted, denied: explicitDenied, hasExplicitData,
+      });
       permissionsLoadedRef.current = true;
       setPermissionsLoaded(true);
       return granted;
@@ -121,7 +133,8 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const onSessionEnded = () => {
       setUser(null); setMyPermissions(null); setDeniedPermissions(new Set());
-      setKnownPermissions(null); permissionsLoadedRef.current = false;
+      setKnownPermissions(null); setExplicitPermissions(null);
+      permissionsLoadedRef.current = false;
       setPermissionsLoaded(false);
     };
     window.addEventListener(ACCOUNT_SUSPENDED_EVENT, onSessionEnded);
@@ -237,6 +250,7 @@ export function AuthProvider({ children }) {
     setMyPermissions(null);
     setDeniedPermissions(new Set());
     setKnownPermissions(null);
+    setExplicitPermissions(null);
     permissionsLoadedRef.current = false;
     setPermissionsLoaded(false);
     window.location.hash = '#/login';
@@ -267,6 +281,12 @@ export function AuthProvider({ children }) {
         refreshMyPermissions,
         canManagePermissions: canManagePermissions(user, myPermissions, deniedPermissions, knownPermissions),
         canManageSettings: canManageSettings(user, myPermissions, deniedPermissions, knownPermissions),
+        // «حماية هذا المستخدم»: admin + EXPLICIT permissions.manage
+        // grant only, and only once permissions have loaded — before
+        // that (and for everyone else) the option is absent entirely.
+        canManageUserProtection: permissionsLoaded && canManageUserProtection(
+          user, myPermissions, deniedPermissions, knownPermissions, explicitPermissions,
+        ),
         // Separate permissions (2026-12-21): editing a user and
         // activating/suspending a user are granted independently.
         canEditUsers: hasPermission(user, myPermissions, USERS_EDIT_CODE, deniedPermissions, knownPermissions),

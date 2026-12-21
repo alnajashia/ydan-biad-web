@@ -17,10 +17,14 @@ import {
 } from '../utils/permissions';
 
 /* ---------- Protected user («محمي») shared pieces ---------- */
-// Badge shown next to a protected user's name everywhere they appear.
+// Badge shown next to a protected user's name. Protection is
+// visible only to an admin with an explicit permissions.manage
+// grant; for everyone else there is no badge at all (and the API
+// may omit is_protected, which also renders nothing here).
 export function ProtectedBadge({ target }) {
   const { tr } = useLang();
-  if (!isProtectedUser(target)) return null;
+  const { canManageUserProtection } = useAuth();
+  if (!canManageUserProtection || !isProtectedUser(target)) return null;
   return (
     <span className="badge amber" title={tr(PROTECTED_USER_MESSAGE_AR, PROTECTED_USER_MESSAGE_EN)} style={{ marginInlineStart: 8 }}>
       <ShieldCheck size={13} aria-hidden="true" />
@@ -48,9 +52,15 @@ export function protectedMessage(tr) {
 }
 
 // «حماية هذا المستخدم» modern switch (same identity as the messages
-// page switch). Shown to the admin, and to the user themself.
+// page switch). ONLY an admin with an explicit permissions.manage
+// grant ever sees it — for everyone else it is absent from the DOM
+// entirely, as if it did not exist (no disabled placeholder). The
+// guard lives here as well as at the call sites so no surface can
+// render it by mistake.
 export function ProtectionSwitch({ checked, onChange, disabled }) {
   const { tr } = useLang();
+  const { canManageUserProtection } = useAuth();
+  if (!canManageUserProtection) return null;
   return (
     <div className="ui-switch-row" style={{ marginTop: 16 }}>
       <button
@@ -76,8 +86,8 @@ export function ProtectionSwitch({ checked, onChange, disabled }) {
         </label>
         <div className="hint">
           {tr(
-            'عند تفعيلها لا يستطيع أي شخص آخر تعديل هذا المستخدم أو تفعيله أو إيقافه أو حذفه أو تغيير صلاحياته أو كلمة مروره. صاحب الحساب وحده يستطيع إيقاف الحماية عن نفسه.',
-            'When on, nobody else can edit, activate, suspend, or delete this user, or change their permissions or password. Only the account owner can turn their own protection off.',
+            'عند تفعيلها لا يستطيع أي شخص آخر تعديل هذا المستخدم أو تفعيله أو إيقافه أو حذفه أو تغيير صلاحياته أو كلمة مروره. تفعيل الحماية وإيقافها بيد مدير النظام الممنوح صلاحية «إدارة الصلاحيات» صراحةً فقط.',
+            'When on, nobody else can edit, activate, suspend, or delete this user, or change their permissions or password. Only an admin explicitly granted "Manage Permissions" can turn protection on or off.',
           )}
         </div>
       </div>
@@ -578,11 +588,11 @@ function CreateUserModal({ cities, onClose, onDone }) {
 /* ------------------------------ Edit ------------------------------ */
 export function EditUserModal({ user, cities, onClose, onDone }) {
   const { lang, tr } = useLang();
-  const { user: viewer, isAdmin, canActivateUsers } = useAuth();
-  const isSelf = !!viewer && String(viewer.id) === String(user.id);
-  // «حماية هذا المستخدم» is visible to the admin only — and to the
-  // user themself, who alone may turn their own protection off.
-  const showProtection = isAdmin || isSelf;
+  const { user: viewer, canActivateUsers, canManageUserProtection } = useAuth();
+  // «حماية هذا المستخدم»: only an admin with an explicit
+  // permissions.manage grant sees/toggles it (on and off). For
+  // everyone else — including the user themself — it is absent.
+  const showProtection = canManageUserProtection;
   const blocked = isProtectedFromViewer(user, viewer);
   const [initialForm] = useState(() => ({
     full_name: user.full_name || '', phone: user.phone || '', password: '',
@@ -608,27 +618,39 @@ export function EditUserModal({ user, cities, onClose, onDone }) {
   // fields, customer address, a new password, or a replacement
   // identity photo.
   const dirty = changed(initialForm, form) || changed(initialAddress, address) || !!front || !!back;
+  // Only an eligible admin can change protection, and only through
+  // the dedicated endpoint below — is_protected never rides along
+  // in the edit payload, so an ineligible save cannot flip it and a
+  // hidden API field cannot be written back as false.
+  const protectionChanged = showProtection
+    && !!form.is_protected !== !!initialForm.is_protected;
 
-  // Payload rules: is_protected is sent only when the protection
-  // switch is visible (admin / self); status is sent only with the
-  // separate «تفعيل/إيقاف المستخدمين» permission, so editing a user
-  // can never activate/suspend them without that permission.
+  // Payload rules: status is sent only with the separate
+  // «تفعيل/إيقاف المستخدمين» permission, so editing a user can
+  // never activate/suspend them without that permission.
   const bodyFromForm = () => {
     const body = { ...form };
     if (!body.password) delete body.password;
     if (!canActivateUsers) delete body.status;
-    if (showProtection) body.is_protected = !!form.is_protected;
-    else delete body.is_protected;
+    delete body.is_protected;
     return body;
   };
 
   const submit = async (e) => {
     e.preventDefault();
-    if (busy || blocked) return;
+    // A protected account's fields stay locked for everyone else,
+    // but an eligible admin may still stop (or start) protection:
+    // that single change goes through the dedicated endpoint.
+    if (busy || (blocked && !protectionChanged)) return;
     setBusy(true);
     setError(null);
     setErrors(null);
     try {
+      if (blocked) {
+        await usersApi.setProtection(user.id, !!form.is_protected);
+        onDone();
+        return;
+      }
       let saved;
       if (front || back) {
         const uploaded = await uploadIdentityPairDirect({ front, back }, api);
@@ -645,7 +667,6 @@ export function EditUserModal({ user, cities, onClose, onDone }) {
             if (v !== '') fd.append(k, v);
           });
           if (form.password) fd.append('password', form.password);
-          if (showProtection) fd.append('is_protected', form.is_protected ? '1' : '0');
           if (front) fd.append('identity_front_image', front);
           if (back) fd.append('identity_back_image', back);
           saved = await usersApi.updateForm(user.id, fd);
@@ -656,6 +677,10 @@ export function EditUserModal({ user, cities, onClose, onDone }) {
       const updated = saved.user || saved.data?.user || { ...user, customer: user.customer };
       if (form.role === 'customer') {
         await saveCustomerAddress(updated, address);
+      }
+      // Protection last: turning it on must not lock the edit above.
+      if (protectionChanged) {
+        await usersApi.setProtection(user.id, !!form.is_protected);
       }
       onDone();
     } catch (err) {
@@ -703,17 +728,21 @@ export function EditUserModal({ user, cities, onClose, onDone }) {
         {showProtection && (
           <ProtectionSwitch
             checked={form.is_protected}
-            disabled={blocked || busy}
+            disabled={busy}
             onChange={(v) => setForm((f) => ({ ...f, is_protected: v }))}
           />
         )}
         <div className="btn-row" style={{ marginTop: 16 }}>
-          <ProtectedAction blocked={blocked}>
-            <button className="btn primary" disabled={busy || !dirty || blocked} title={blocked ? protectedMessage(tr) : undefined}>
+          <ProtectedAction blocked={blocked && !showProtection}>
+            <button
+              className="btn primary"
+              disabled={busy || !dirty || (blocked && !protectionChanged)}
+              title={blocked && !showProtection ? protectedMessage(tr) : undefined}
+            >
               {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ التعديلات', 'Save Changes')}
             </button>
           </ProtectedAction>
-          {dirty && !blocked && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
+          {dirty && (!blocked || protectionChanged) && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
         </div>
       </form>

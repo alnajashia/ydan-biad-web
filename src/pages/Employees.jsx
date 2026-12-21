@@ -272,11 +272,12 @@ export default function Employees() {
 
 function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClose, onDone }) {
   const { lang, tr } = useLang();
-  const { user: viewer, isAdmin } = useAuth();
+  const { user: viewer, canManageUserProtection } = useAuth();
   const isEdit = !!employee;
-  const isSelf = isEdit && !!viewer && String(viewer.id) === String(employee.user_id);
-  // «حماية هذا المستخدم»: admin only, plus the employee themself.
-  const showProtection = isEdit && (isAdmin || isSelf);
+  // «حماية هذا المستخدم»: only an admin with an explicit
+  // permissions.manage grant sees/toggles it (on and off). For
+  // everyone else — including the employee themself — it is absent.
+  const showProtection = isEdit && canManageUserProtection;
   const blocked = isEdit && (isProtectedFromViewer(targetUser, viewer)
     || isProtectedFromViewer({ user_id: employee.user_id, is_protected: employee.is_protected }, viewer));
   // Two modes in one form (Ahmed, 2026-12-17): pick an existing user
@@ -304,8 +305,10 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
   // fields of the chosen mode filled (identity photos stay optional
   // here, exactly as the form marks them).
   const dirty = changed(initialForm, form) || !!front || !!back;
+  const protectionChanged = showProtection
+    && !!form.is_protected !== !!initialForm.is_protected;
   const canSave = isEdit
-    ? dirty && !blocked
+    ? dirty && (!blocked || protectionChanged)
     : mode === 'existing'
       ? filled(form.user_id, form.branch_id, form.job_id)
       : filled(form.full_name, form.phone, form.password, form.password_confirmation,
@@ -313,21 +316,27 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
 
   const submit = async (e) => {
     e.preventDefault();
-    if (busy || blocked) return;
+    // A protected employee's profile stays locked for everyone else,
+    // but an eligible admin may still stop (or start) protection
+    // through the dedicated endpoint.
+    if (busy || (blocked && !protectionChanged)) return;
     setBusy(true);
     setError(null);
     setErrors(null);
     try {
       if (isEdit) {
-        await employeesApi.update(employee.id, {
-          branch_id: Number(form.branch_id),
-          job_id: Number(form.job_id),
-          employee_number: form.employee_number || null,
-        });
-        // Protection lives on the user account: send is_protected
-        // through the user update, only when it actually changed.
-        if (showProtection && !!form.is_protected !== !!initialForm.is_protected) {
-          await usersApi.update(employee.user_id, { is_protected: !!form.is_protected });
+        if (!blocked) {
+          await employeesApi.update(employee.id, {
+            branch_id: Number(form.branch_id),
+            job_id: Number(form.job_id),
+            employee_number: form.employee_number || null,
+          });
+        }
+        // Protection lives on the user account and flips only
+        // through its dedicated endpoint, only when it changed and
+        // only for an eligible admin (protectionChanged implies it).
+        if (protectionChanged) {
+          await usersApi.setProtection(employee.user_id, !!form.is_protected);
         }
       } else if (mode === 'existing') {
         await employeesApi.create({
@@ -541,7 +550,7 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
         {showProtection && (
           <ProtectionSwitch
             checked={form.is_protected}
-            disabled={blocked || busy}
+            disabled={busy}
             onChange={(v) => setForm((f) => ({ ...f, is_protected: v }))}
           />
         )}
