@@ -147,7 +147,7 @@ export function TextInput(props) {
   return <input id={props.name} className="form-control shadow-none" {...props} />;
 }
 
-export function Select({ name, value, onChange, options, placeholder, required }) {
+export function Select({ name, value, onChange, options, placeholder, required, disabled }) {
   return (
     <select
       id={name}
@@ -156,6 +156,7 @@ export function Select({ name, value, onChange, options, placeholder, required }
       onChange={onChange}
       className="form-select shadow-none"
       required={required}
+      disabled={disabled}
     >
       {placeholder !== undefined && <option value="">{placeholder}</option>}
       {options.map((o) => (

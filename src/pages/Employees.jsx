@@ -5,7 +5,11 @@ import { UserPlus } from 'lucide-react';
 import { useFetch, pageOf } from '../hooks/useFetch';
 import { employeesApi, fetchAllDistricts, jobsApi, locationsApi, usersApi } from '../api/endpoints';
 import { UserPermissionsModal } from './UserPermissions';
-import { EditUserModal, UserDetailModal } from './Users';
+import {
+  EditUserModal, ProtectedAction, ProtectedBadge, ProtectionSwitch,
+  UserDetailModal, protectedMessage,
+} from './Users';
+import { isProtectedFromViewer, isProtectedUser } from '../utils/permissions';
 import { GENDERS, IDENTITY_TYPES, USER_STATUSES, label, statusBadgeClass } from '../utils/labels';
 import { DatePicker, IdentityUpload, PasswordInput } from '../components/fields';
 import { Empty, ErrorBox, Field, Modal, Select, Spinner, optionsFromList } from '../components/ui';
@@ -15,7 +19,7 @@ import { useAuth } from '../auth/AuthContext';
 
 export default function Employees() {
   const { lang, tr } = useLang();
-  const { canManagePermissions } = useAuth();
+  const { user: viewer, canManagePermissions, canEditUsers, canActivateUsers } = useAuth();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -72,8 +76,8 @@ export default function Employees() {
     finally { setBusyKey(null); }
   };
 
-  const remove = async (emp) => {
-    if (busyKey) return;
+  const remove = async (emp, blocked) => {
+    if (busyKey || blocked) return;
     const empLabel = userById.get(emp.user_id)?.full_name || emp.id;
     if (!window.confirm(tr(`حذف ملف الموظف ${empLabel}؟`, `Delete employee profile "${empLabel}"?`))) return;
     setBusyKey(`delete-${emp.id}`);
@@ -155,9 +159,11 @@ export default function Employees() {
               <tbody>
                 {visible.map((emp) => {
                   const u = userById.get(emp.user_id);
+                  const blocked = isProtectedFromViewer(u, viewer)
+                    || isProtectedFromViewer({ user_id: emp.user_id, is_protected: emp.is_protected }, viewer);
                   return (
                     <tr key={emp.id}>
-                      <td>{u?.full_name || tr('مستخدم غير معروف', 'Unknown User')}</td>
+                      <td>{u?.full_name || tr('مستخدم غير معروف', 'Unknown User')}<ProtectedBadge target={u?.is_protected !== undefined ? u : emp} /></td>
                       <td dir="ltr" style={{ textAlign: alignStart }}>{u?.phone || '—'}</td>
                       <td>{branchById.get(emp.branch_id)?.name || (emp.branch_id ? tr('فرع غير معروف', 'Unknown Branch') : '—')}</td>
                       <td>{emp.job?.name || '—'}</td>
@@ -166,17 +172,39 @@ export default function Employees() {
                       <td>
                         <div className="btn-row">
                           {u && <button className="btn small" onClick={() => setDetailUser(u)}>{tr('تفاصيل', 'Details')}</button>}
-                          <button className="btn small" onClick={() => { setEditing(emp); setShowForm(true); }}>
-                            {tr('تعديل ملف الموظف', 'Edit Profile')}
-                          </button>
-                          {u && <button className="btn small" onClick={() => setEditUser(u)}>{tr('تعديل الحساب', 'Edit Account')}</button>}
-                          {u && canManagePermissions && <button className="btn small" onClick={() => setPermUser(u)}>{tr('الصلاحيات', 'Permissions')}</button>}
-                          {u && (u.status !== 'active'
-                            ? <button className="btn small teal" disabled={!!busyKey} onClick={() => act(`activate-${u.id}`, () => usersApi.activate(u.id), tr(`تم تفعيل حساب ${u.full_name}`, `Activated account for ${u.full_name}`))}>{busyKey === `activate-${u.id}` ? tr('جارٍ التفعيل…', 'Activating…') : tr('تفعيل الحساب', 'Activate')}</button>
-                            : <button className="btn small danger" disabled={!!busyKey} onClick={() => act(`suspend-${u.id}`, () => usersApi.suspend(u.id), tr(`تم إيقاف حساب ${u.full_name}`, `Suspended account for ${u.full_name}`))}>{busyKey === `suspend-${u.id}` ? tr('جارٍ الإيقاف…', 'Suspending…') : tr('إيقاف الحساب', 'Suspend')}</button>)}
-                          <button className="btn small danger" disabled={!!busyKey} onClick={() => remove(emp)}>
-                            {busyKey === `delete-${emp.id}` ? tr('جارٍ الحذف…', 'Deleting…') : tr('حذف', 'Delete')}
-                          </button>
+                          {canEditUsers && (
+                            <ProtectedAction blocked={blocked}>
+                              <button className="btn small" disabled={blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => { setEditing(emp); setShowForm(true); }}>
+                                {tr('تعديل ملف الموظف', 'Edit Profile')}
+                              </button>
+                            </ProtectedAction>
+                          )}
+                          {u && canEditUsers && (
+                            <ProtectedAction blocked={blocked}>
+                              <button className="btn small" disabled={blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => setEditUser(u)}>{tr('تعديل الحساب', 'Edit Account')}</button>
+                            </ProtectedAction>
+                          )}
+                          {u && canManagePermissions && (
+                            <ProtectedAction blocked={blocked}>
+                              <button className="btn small" disabled={blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => setPermUser(u)}>{tr('الصلاحيات', 'Permissions')}</button>
+                            </ProtectedAction>
+                          )}
+                          {u && canActivateUsers && (u.status !== 'active'
+                            ? (
+                              <ProtectedAction blocked={blocked}>
+                                <button className="btn small teal" disabled={!!busyKey || blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => act(`activate-${u.id}`, () => usersApi.activate(u.id), tr(`تم تفعيل حساب ${u.full_name}`, `Activated account for ${u.full_name}`))}>{busyKey === `activate-${u.id}` ? tr('جارٍ التفعيل…', 'Activating…') : tr('تفعيل الحساب', 'Activate')}</button>
+                              </ProtectedAction>
+                            )
+                            : (
+                              <ProtectedAction blocked={blocked}>
+                                <button className="btn small danger" disabled={!!busyKey || blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => act(`suspend-${u.id}`, () => usersApi.suspend(u.id), tr(`تم إيقاف حساب ${u.full_name}`, `Suspended account for ${u.full_name}`))}>{busyKey === `suspend-${u.id}` ? tr('جارٍ الإيقاف…', 'Suspending…') : tr('إيقاف الحساب', 'Suspend')}</button>
+                              </ProtectedAction>
+                            ))}
+                          <ProtectedAction blocked={blocked}>
+                            <button className="btn small danger" disabled={!!busyKey || blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => remove(emp, blocked)}>
+                              {busyKey === `delete-${emp.id}` ? tr('جارٍ الحذف…', 'Deleting…') : tr('حذف', 'Delete')}
+                            </button>
+                          </ProtectedAction>
                         </div>
                       </td>
                     </tr>
@@ -222,6 +250,7 @@ export default function Employees() {
       {showForm && (
         <EmployeeFormModal
           employee={editing}
+          targetUser={editing ? userById.get(editing.user_id) : null}
           users={pageOf(users.data).items}
           branches={pageOf(branches.data).items}
           jobs={jobItems}
@@ -237,9 +266,15 @@ export default function Employees() {
   );
 }
 
-function EmployeeFormModal({ employee, users, branches, jobs, onClose, onDone }) {
+function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClose, onDone }) {
   const { lang, tr } = useLang();
+  const { user: viewer, isAdmin } = useAuth();
   const isEdit = !!employee;
+  const isSelf = isEdit && !!viewer && String(viewer.id) === String(employee.user_id);
+  // «حماية هذا المستخدم»: admin only, plus the employee themself.
+  const showProtection = isEdit && (isAdmin || isSelf);
+  const blocked = isEdit && (isProtectedFromViewer(targetUser, viewer)
+    || isProtectedFromViewer({ user_id: employee.user_id, is_protected: employee.is_protected }, viewer));
   // Two modes in one form (Ahmed, 2026-12-17): pick an existing user
   // account, or enter a new person's data here and create the account
   // + employee profile in one step — no trip to the Users page.
@@ -252,6 +287,7 @@ function EmployeeFormModal({ employee, users, branches, jobs, onClose, onDone })
     full_name: '', phone: '', password: '', password_confirmation: '',
     gender: '', identity_type: 'national_id', identity_number: '',
     identity_expiry_date: '',
+    is_protected: isProtectedUser(targetUser) || isProtectedUser(employee),
   }));
   const [form, setForm] = useState(initialForm);
   const [front, setFront] = useState(null);
@@ -265,7 +301,7 @@ function EmployeeFormModal({ employee, users, branches, jobs, onClose, onDone })
   // here, exactly as the form marks them).
   const dirty = changed(initialForm, form) || !!front || !!back;
   const canSave = isEdit
-    ? dirty
+    ? dirty && !blocked
     : mode === 'existing'
       ? filled(form.user_id, form.branch_id, form.job_id)
       : filled(form.full_name, form.phone, form.password, form.password_confirmation,
@@ -273,7 +309,7 @@ function EmployeeFormModal({ employee, users, branches, jobs, onClose, onDone })
 
   const submit = async (e) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || blocked) return;
     setBusy(true);
     setError(null);
     setErrors(null);
@@ -284,6 +320,11 @@ function EmployeeFormModal({ employee, users, branches, jobs, onClose, onDone })
           job_id: Number(form.job_id),
           employee_number: form.employee_number || null,
         });
+        // Protection lives on the user account: send is_protected
+        // through the user update, only when it actually changed.
+        if (showProtection && !!form.is_protected !== !!initialForm.is_protected) {
+          await usersApi.update(employee.user_id, { is_protected: !!form.is_protected });
+        }
       } else if (mode === 'existing') {
         await employeesApi.create({
           user_id: Number(form.user_id),
@@ -323,7 +364,8 @@ function EmployeeFormModal({ employee, users, branches, jobs, onClose, onDone })
     }
   };
 
-  const employeeUsers = users.filter((u) => ['employee', 'branch_manager', 'warehouse_keeper', 'courier', 'driver'].includes(u.role));
+  const employeeUsers = users.filter((u) => ['employee', 'branch_manager', 'warehouse_keeper', 'courier', 'driver'].includes(u.role)
+    && !isProtectedFromViewer(u, viewer));
   const chosenJob = jobs.find((j) => String(j.id) === String(form.job_id));
   // Plain words for what the chosen job means in the system — the job
   // is the source of truth for where this person appears and works.
@@ -361,6 +403,8 @@ function EmployeeFormModal({ employee, users, branches, jobs, onClose, onDone })
     >
       <form onSubmit={submit}>
         <ErrorBox error={error} />
+        {blocked && <div className="alert error">{protectedMessage(tr)}</div>}
+        <fieldset disabled={blocked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         {!isEdit && (
           <div className="ui-segmented emp-segmented" role="tablist" aria-label={tr('طريقة إضافة الموظف', 'How to add the employee')}>
             <button type="button" role="tab" aria-selected={mode === 'existing'}
@@ -488,6 +532,14 @@ function EmployeeFormModal({ employee, users, branches, jobs, onClose, onDone })
               </Field>
             </div>
           </>
+        )}
+        </fieldset>
+        {showProtection && (
+          <ProtectionSwitch
+            checked={form.is_protected}
+            disabled={blocked || busy}
+            onChange={(v) => setForm((f) => ({ ...f, is_protected: v }))}
+          />
         )}
         <div className="btn-row ui-form-actions emp-footer">
           <button className="btn primary" disabled={busy || !canSave}>
