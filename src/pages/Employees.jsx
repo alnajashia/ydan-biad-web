@@ -11,9 +11,11 @@ import { DatePicker, IdentityUpload, PasswordInput } from '../components/fields'
 import { Empty, ErrorBox, Field, Modal, Select, Spinner, optionsFromList } from '../components/ui';
 import { useLang } from '../i18n/LanguageContext';
 import { changed, filled } from '../utils/formState';
+import { useAuth } from '../auth/AuthContext';
 
 export default function Employees() {
   const { lang, tr } = useLang();
+  const { canManagePermissions } = useAuth();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -168,7 +170,7 @@ export default function Employees() {
                             {tr('تعديل ملف الموظف', 'Edit Profile')}
                           </button>
                           {u && <button className="btn small" onClick={() => setEditUser(u)}>{tr('تعديل الحساب', 'Edit Account')}</button>}
-                          {u && <button className="btn small" onClick={() => setPermUser(u)}>{tr('الصلاحيات', 'Permissions')}</button>}
+                          {u && canManagePermissions && <button className="btn small" onClick={() => setPermUser(u)}>{tr('الصلاحيات', 'Permissions')}</button>}
                           {u && (u.status !== 'active'
                             ? <button className="btn small teal" disabled={!!busyKey} onClick={() => act(`activate-${u.id}`, () => usersApi.activate(u.id), tr(`تم تفعيل حساب ${u.full_name}`, `Activated account for ${u.full_name}`))}>{busyKey === `activate-${u.id}` ? tr('جارٍ التفعيل…', 'Activating…') : tr('تفعيل الحساب', 'Activate')}</button>
                             : <button className="btn small danger" disabled={!!busyKey} onClick={() => act(`suspend-${u.id}`, () => usersApi.suspend(u.id), tr(`تم إيقاف حساب ${u.full_name}`, `Suspended account for ${u.full_name}`))}>{busyKey === `suspend-${u.id}` ? tr('جارٍ الإيقاف…', 'Suspending…') : tr('إيقاف الحساب', 'Suspend')}</button>)}

@@ -9,6 +9,7 @@ import { useLang } from '../i18n/LanguageContext';
 import { GENDERS, IDENTITY_TYPES, ROLES, USER_STATUSES, fmtDate, fmtDateTime, label, statusBadgeClass } from '../utils/labels';
 import { UserPermissionsModal } from './UserPermissions';
 import { changed, filled } from '../utils/formState';
+import { useAuth } from '../auth/AuthContext';
 
 function addressBody(a) {
   return {
@@ -35,6 +36,7 @@ async function saveCustomerAddress(user, a) {
 
 export default function Users() {
   const { lang, tr } = useLang();
+  const { canManagePermissions } = useAuth();
   const [page, setPage] = useState(1);
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -137,7 +139,7 @@ export default function Users() {
                       <div className="btn-row">
                         <button className="btn small" onClick={() => setDetailUser(u)}>{tr('تفاصيل', 'Details')}</button>
                         <button className="btn small" onClick={() => setEditUser(u)}>{tr('تعديل', 'Edit')}</button>
-                        {u.role !== 'customer' && (
+                        {u.role !== 'customer' && canManagePermissions && (
                           <button className="btn small" onClick={() => setPermUser(u)}>{tr('الصلاحيات', 'Permissions')}</button>
                         )}
                         {u.status !== 'active'
