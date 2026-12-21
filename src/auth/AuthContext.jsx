@@ -6,7 +6,8 @@ import {
   currentUiLang, markBranchNotAssignedNotice,
 } from '../utils/apiErrors';
 import {
-  PERMISSIONS_CHANGED_EVENT, canManagePermissions, effectivePermissionCodes,
+  PERMISSIONS_CHANGED_EVENT, USERS_ACTIVATE_CODE, USERS_EDIT_CODE,
+  canManagePermissions, effectivePermissionCodes, hasPermission,
 } from '../utils/permissions';
 
 const AuthContext = createContext(null);
@@ -233,6 +234,11 @@ export function AuthProvider({ children }) {
         permissionsLoading,
         refreshMyPermissions,
         canManagePermissions: canManagePermissions(user, myPermissions),
+        // Separate permissions (2026-12-21): editing a user and
+        // activating/suspending a user are granted independently.
+        canEditUsers: hasPermission(user, myPermissions, USERS_EDIT_CODE),
+        canActivateUsers: hasPermission(user, myPermissions, USERS_ACTIVATE_CODE),
+        hasPermission: (code) => hasPermission(user, myPermissions, code),
         isAdmin: user?.role === 'admin',
         isBranchManager: user?.role === 'branch_manager',
         isEmployee: user?.role === 'employee',

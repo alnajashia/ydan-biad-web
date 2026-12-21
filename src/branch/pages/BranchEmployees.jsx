@@ -9,6 +9,20 @@ import { Empty, ErrorBox, Field, Modal, Select, Spinner } from '../components/ui
 import { DatePicker, ImageUpload, PasswordInput } from '../components/inputs';
 import { GENDERS, IDENTITY_TYPES, USER_STATUSES, fmtDate } from '../utils/labels';
 import { filled } from '../../utils/formState';
+import { useAuth } from '../auth/AuthContext';
+import {
+  PROTECTED_USER_MESSAGE_AR, isProtectedFromViewer, isProtectedUser,
+} from '../../utils/permissions';
+import { ShieldCheck } from 'lucide-react';
+
+function ProtectedBadge({ target }) {
+  if (!isProtectedUser(target)) return null;
+  return (
+    <span className="badge amber" title={PROTECTED_USER_MESSAGE_AR} style={{ marginInlineStart: 8 }}>
+      <ShieldCheck size={13} aria-hidden="true" /> محمي
+    </span>
+  );
+}
 
 // Branch-manager employee management (own branch only).
 //
@@ -19,6 +33,7 @@ import { filled } from '../../utils/formState';
 // sees or types a raw user/job id (Ahmed, 2026-12-17). Delete stays
 // admin-only: no delete button here.
 export default function BranchEmployees() {
+  const { user: viewer } = useAuth();
   const { branch, branchName } = useMyBranch();
   const [showForm, setShowForm] = useState(false);
   const [viewing, setViewing] = useState(null);
@@ -49,7 +64,7 @@ export default function BranchEmployees() {
   }, [items, search, jobFilter]);
 
   const resetPassword = async (emp) => {
-    if (resetBusy) return;
+    if (resetBusy || isProtectedFromViewer(emp?.user || emp, viewer)) return;
     const phone = emp.user?.phone || emp.phone;
     if (!phone) return;
     setResetBusy(true);
@@ -110,7 +125,7 @@ export default function BranchEmployees() {
               <tbody>
                 {visible.map((emp) => (
                   <tr key={emp.id}>
-                    <td>{emp.user?.full_name || emp.full_name || emp.name || '—'}</td>
+                    <td>{emp.user?.full_name || emp.full_name || emp.name || '—'}<ProtectedBadge target={emp.user || emp} /></td>
                     <td dir="ltr">{emp.user?.phone || emp.phone || '—'}</td>
                     <td>{emp.job?.name || emp.job_name || '—'}</td>
                     <td>{emp.branch?.name || branch?.name || '—'}</td>
@@ -141,7 +156,7 @@ export default function BranchEmployees() {
       {viewing && (
         <Modal title="بيانات الموظف" onClose={() => setViewing(null)}>
           <dl className="detail-list">
-            <dt>الاسم</dt><dd>{viewing.user?.full_name || viewing.full_name || viewing.name || '—'}</dd>
+            <dt>الاسم</dt><dd>{viewing.user?.full_name || viewing.full_name || viewing.name || '—'}<ProtectedBadge target={viewing.user || viewing} /></dd>
             <dt>رقم الهاتف</dt><dd dir="ltr">{viewing.user?.phone || viewing.phone || '—'}</dd>
             <dt>الوظيفة</dt><dd>{viewing.job?.name || viewing.job_name || '—'}</dd>
             <dt>الفرع</dt><dd>{viewing.branch?.name || branchName || '—'}</dd>
@@ -155,8 +170,13 @@ export default function BranchEmployees() {
           <p className="fy-text-secondary" style={{ fontSize: '0.85rem' }}>
             بيانات الموظف للعرض فقط؛ تعديلها من صلاحيات مدير النظام.
           </p>
+          {isProtectedFromViewer(viewing.user || viewing, viewer) && (
+            <div className="alert error" style={{ marginTop: 12 }}>{PROTECTED_USER_MESSAGE_AR}</div>
+          )}
           <div className="btn-row" style={{ marginTop: 12 }}>
-            <button className="btn" disabled={resetBusy} onClick={() => resetPassword(viewing)}>{resetBusy ? 'جارٍ الإرسال…' : 'إعادة تعيين كلمة المرور'}</button>
+            <span title={isProtectedFromViewer(viewing.user || viewing, viewer) ? PROTECTED_USER_MESSAGE_AR : undefined} style={{ display: 'inline-flex' }}>
+              <button className="btn" disabled={resetBusy || isProtectedFromViewer(viewing.user || viewing, viewer)} onClick={() => resetPassword(viewing)}>{resetBusy ? 'جارٍ الإرسال…' : 'إعادة تعيين كلمة المرور'}</button>
+            </span>
           </div>
         </Modal>
       )}
@@ -165,6 +185,7 @@ export default function BranchEmployees() {
 }
 
 function EmployeeFormModal({ branchName, onClose, onDone }) {
+  const { user: viewer } = useAuth();
   const isEdit = false;
   // Two modes in one form (Ahmed, 2026-12-17): pick an existing user
   // account, or enter a new person's data here. Jobs offered exclude
@@ -172,7 +193,8 @@ function EmployeeFormModal({ branchName, onClose, onDone }) {
   const [mode, setMode] = useState('new');
   const [existingUserId, setExistingUserId] = useState('');
   const availableFetch = useFetch(() => employeesApi.availableUsers());
-  const availableUsers = availableFetch.data?.users || [];
+  const availableUsers = (availableFetch.data?.users || [])
+    .filter((u) => !isProtectedFromViewer(u, viewer));
   const user = {};
   const [form, setForm] = useState({
     full_name: user.full_name || user.name || '',

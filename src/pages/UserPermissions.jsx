@@ -6,7 +6,8 @@ import { useLang } from '../i18n/LanguageContext';
 import { ROLES, label } from '../utils/labels';
 import { useAuth } from '../auth/AuthContext';
 import {
-  ensurePermissionsManageEntry, notifyPermissionsChanged,
+  PROTECTED_USER_MESSAGE_AR, PROTECTED_USER_MESSAGE_EN,
+  ensurePermissionEntries, isProtectedFromViewer, notifyPermissionsChanged,
   permissionDescription, permissionLabel,
 } from '../utils/permissions';
 
@@ -26,9 +27,12 @@ export function catalogOf(res) {
   if (!res) return [];
   const r = unwrap(res);
   const list = r.permissions || r.catalog || (Array.isArray(res?.data) ? res.data : []);
-  // «إدارة الصلاحيات» is always present and plainly labelled, even
-  // before the backend catalog serves it (see utils/permissions).
-  return ensurePermissionsManageEntry(Array.isArray(list) ? list : []);
+  // «إدارة الصلاحيات», «تعديل المستخدمين» and «تفعيل/إيقاف
+  // المستخدمين» (two separate permissions) are always present and
+  // plainly labelled, even before the backend catalog serves them
+  // (see utils/permissions). This one catalog feeds role defaults,
+  // per-employee overrides and per-job overrides alike.
+  return ensurePermissionEntries(Array.isArray(list) ? list : []);
 }
 
 export function roleDefaultsOf(res) {
@@ -143,9 +147,10 @@ export function PermissionsModal({ title, subtitle, fetchOverrides, saveOverride
     if (busy || !canManagePermissions) return;
     setBusy(true); setError(null);
     try {
-      // A synthetic «إدارة الصلاحيات» entry still at its default is
-      // omitted so an older backend never rejects this save over a
-      // code it does not serve yet; an explicit grant/deny is sent.
+      // A synthetic guaranteed entry (e.g. «تعديل المستخدمين»)
+      // still at its default is omitted so an older backend never
+      // rejects this save over a code it does not serve yet; an
+      // explicit grant/deny is always sent, per permission.
       const payload = { ...state };
       catalog.forEach((p) => {
         if (p._synthetic && payload[p.code] === null) delete payload[p.code];
@@ -302,12 +307,24 @@ export function PermissionsModal({ title, subtitle, fetchOverrides, saveOverride
 
 export function UserPermissionsModal({ user, onClose, onDone }) {
   const { lang, tr } = useLang();
-  const { canManagePermissions } = useAuth();
+  const { user: viewer, canManagePermissions } = useAuth();
+  // A protected user's permissions cannot be changed by anyone else.
+  const blocked = isProtectedFromViewer(user, viewer);
   const catalogFetch = useFetch(
-    () => (canManagePermissions ? permissionsApi.catalog() : Promise.resolve(null)),
-    [canManagePermissions],
+    () => (canManagePermissions && !blocked ? permissionsApi.catalog() : Promise.resolve(null)),
+    [canManagePermissions, blocked],
   );
   const defaults = useMemo(() => roleDefaultsOf(catalogFetch.data), [catalogFetch.data]);
+  if (blocked) {
+    return (
+      <Modal title={`${tr('صلاحيات:', 'Permissions:')} ${user.full_name} — ${label(ROLES, user.role, lang)}`} onClose={onClose} wide>
+        <div className="alert error">{tr(PROTECTED_USER_MESSAGE_AR, PROTECTED_USER_MESSAGE_EN)}</div>
+        <div className="btn-row" style={{ marginTop: 8 }}>
+          <button type="button" className="btn" onClick={onClose}>{tr('إغلاق', 'Close')}</button>
+        </div>
+      </Modal>
+    );
+  }
   return (
     <PermissionsModal
       title={`${tr('صلاحيات:', 'Permissions:')} ${user.full_name} — ${label(ROLES, user.role, lang)}`}
