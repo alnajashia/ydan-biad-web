@@ -3,6 +3,7 @@ import { AuthProvider, useAuth, homeRouteForRole, sectionForRole } from './auth/
 import { useLang } from './i18n/LanguageContext';
 import { LanguageProvider as BranchLanguageProvider } from './branch/i18n/LanguageContext';
 import Layout from './components/Layout';
+import { ADMIN_ROUTE_PERMISSIONS, permissionDeniedMessage } from './utils/permissions';
 
 const Login = lazy(() => import('./pages/Login'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -48,8 +49,26 @@ const ADMIN_ROUTES = [
 ];
 
 function AdminShell({ fullRoute }) {
-  const { t } = useLang(); // Re-renders active page smoothly when switching AR/EN
+  const { t, lang, tr } = useLang(); // Re-renders active page smoothly when switching AR/EN
+  const { hasPermission, permissionsLoaded } = useAuth();
   const route = fullRoute.replace(/^\/admin/, '') || '/';
+
+  // Direct-URL gate: an explicit deny (admin included) blocks the
+  // page itself, not just its menu entry, with a plain message.
+  const required = ADMIN_ROUTE_PERMISSIONS[route]
+    || (route.match(/^\/trips\/(\d+)$/) ? ADMIN_ROUTE_PERMISSIONS['/trips'] : null);
+  if (required && permissionsLoaded && !required.some((code) => hasPermission(code))) {
+    return (
+      <Layout route={fullRoute}>
+        <div className="alert error">
+          {permissionDeniedMessage(required[0], lang)}{' '}
+          <a href="#/admin/dashboard" className="fw-bold text-decoration-underline">
+            {tr('العودة إلى الصفحة الرئيسية', 'Back to home')}
+          </a>
+        </div>
+      </Layout>
+    );
+  }
 
   const tripMatch = route.match(/^\/trips\/(\d+)$/);
   let page = null;
@@ -97,13 +116,13 @@ function AdminShell({ fullRoute }) {
 const PERMISSIONS_ROUTE = '/admin/role-permissions';
 
 function Shell() {
-  const { user, canManagePermissions, permissionsLoading } = useAuth();
+  const { user, canManagePermissions, permissionsLoading, permissionsLoaded } = useAuth();
   const { tr } = useLang();
   const route = useHashRoute();
   const section = user ? sectionForRole(user.role) : null;
-  // «إدارة الصلاحيات»: the role-permissions page is reachable by the
-  // admin and by any staff member granted permissions.manage, even
-  // though the rest of the admin section stays admin-only.
+  // «إدارة الصلاحيات»: reachable only by holders of permissions.manage
+  // — an admin explicitly denied it is blocked like anyone else —
+  // even though the rest of the admin section stays admin-only.
   const isPermissionsRoute = route === PERMISSIONS_ROUTE;
 
   useEffect(() => {
@@ -123,6 +142,10 @@ function Shell() {
       </Suspense>
     );
   }
+  // Wait for the first effective-permissions load before rendering
+  // any console, so a denied menu/page/button never flashes from a
+  // cached session.
+  if (!permissionsLoaded) return <PageFallback />;
   if (isPermissionsRoute) {
     if (permissionsLoading && !canManagePermissions) return <PageFallback />;
     if (!canManagePermissions) {
@@ -132,8 +155,8 @@ function Shell() {
             <div className="fy-card">
               <div className="alert error">
                 {tr(
-                  'هذه الصفحة خاصة بمدير النظام أو بمن لديه صلاحية «إدارة الصلاحيات». تواصل مع مدير النظام إذا كنت تحتاج هذه الصلاحية.',
-                  'This page is for the system admin or holders of the "Manage Permissions" permission. Ask the system admin if you need it.',
+                  'ليست لديك صلاحية «إدارة الصلاحيات»، لذلك هذه الصفحة غير متاحة لك. تواصل مع مدير النظام إذا كنت تحتاج هذه الصلاحية.',
+                  'You do not have the "Manage Permissions" permission, so this page is not available to you. Ask the system admin if you need it.',
                 )}
               </div>
               <a href={homeRouteForRole(user.role)} className="btn primary w-100 py-2">

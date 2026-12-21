@@ -34,15 +34,15 @@ import { useLang } from '../i18n/LanguageContext';
 // NOT rendered at all for employees. Backend enforces the same rules.
 const MANAGER_NAV = [
   { sectionKey: 'sections.operations' },
-  { href: '#/branch/trips', labelKey: 'nav.trips', icon: Navigation },
-  { href: '#/branch/shipments', labelKey: 'nav.shipments', icon: Package },
-  { href: '#/branch/pickup-queue', labelKey: 'nav.pickupQueue', icon: Truck },
-  { href: '#/branch/pickup-tracking', labelKey: 'nav.pickupTracking', icon: PackageCheck },
-  { href: '#/branch/couriers', labelKey: 'nav.couriers', icon: Truck },
+  { href: '#/branch/trips', labelKey: 'nav.trips', icon: Navigation, permissions: ['trips.manage'] },
+  { href: '#/branch/shipments', labelKey: 'nav.shipments', icon: Package, permissions: ['shipments.view'] },
+  { href: '#/branch/pickup-queue', labelKey: 'nav.pickupQueue', icon: Truck, permissions: ['shipments.assign_courier'] },
+  { href: '#/branch/pickup-tracking', labelKey: 'nav.pickupTracking', icon: PackageCheck, permissions: ['shipments.view'] },
+  { href: '#/branch/couriers', labelKey: 'nav.couriers', icon: Truck, permissions: ['shipments.assign_courier'] },
   { sectionKey: 'sections.management' },
-  { href: '#/branch/employees', labelKey: 'nav.employees', icon: UserCheck },
-  { href: '#/branch/holidays', labelKey: 'nav.holidays', icon: CalendarClock },
-  { href: '#/branch/working-days', labelKey: 'nav.workingDays', icon: CalendarDays },
+  { href: '#/branch/employees', labelKey: 'nav.employees', icon: UserCheck, permissions: ['employees.view'] },
+  { href: '#/branch/holidays', labelKey: 'nav.holidays', icon: CalendarClock, permissions: ['schedules.manage'] },
+  { href: '#/branch/working-days', labelKey: 'nav.workingDays', icon: CalendarDays, permissions: ['schedules.manage'] },
   { href: '#/branch/branch', labelKey: 'nav.branch', icon: Building2 },
   { sectionKey: 'sections.general' },
   { href: '#/branch/notifications', labelKey: 'nav.notifications', icon: Bell },
@@ -50,22 +50,30 @@ const MANAGER_NAV = [
 
 const EMPLOYEE_NAV = [
   { sectionKey: 'sections.console' },
-  { href: '#/branch/console', labelKey: 'nav.console', icon: SearchCheck },
-  { href: '#/branch/console/receive', labelKey: 'nav.receive', icon: PackageCheck },
-  { href: '#/branch/console/driver-receipt', labelKey: 'nav.driverReceipt', icon: Truck },
-  { href: '#/branch/console/transfer', labelKey: 'nav.transfer', icon: Warehouse },
-  { href: '#/branch/console/create', labelKey: 'nav.create', icon: PackagePlus },
-  { href: '#/branch/trips', labelKey: 'nav.trips', icon: Navigation },
+  { href: '#/branch/console', labelKey: 'nav.console', icon: SearchCheck, permissions: ['shipments.view'] },
+  { href: '#/branch/console/receive', labelKey: 'nav.receive', icon: PackageCheck, permissions: ['shipments.custody'] },
+  { href: '#/branch/console/driver-receipt', labelKey: 'nav.driverReceipt', icon: Truck, permissions: ['trips.handover'] },
+  { href: '#/branch/console/transfer', labelKey: 'nav.transfer', icon: Warehouse, permissions: ['warehouse.transfer'] },
+  { href: '#/branch/console/create', labelKey: 'nav.create', icon: PackagePlus, permissions: ['shipments.create'] },
+  { href: '#/branch/trips', labelKey: 'nav.trips', icon: Navigation, permissions: ['trips.manage'] },
   { href: '#/branch/notifications', labelKey: 'nav.notifications', icon: Bell },
 ];
 
 export default function Layout({ route, children }) {
-  const { user, logout, loggingOut, isBranchManager, canManagePermissions } = useAuth();
-  const baseNav = isBranchManager ? MANAGER_NAV : EMPLOYEE_NAV;
-  // «إدارة الصلاحيات» entry point exists only for its holders.
-  const NAV = canManagePermissions
-    ? [...baseNav, { href: '#/admin/role-permissions', labelKey: 'nav.rolePermissions', icon: ShieldCheck }]
+  const { user, logout, loggingOut, isBranchManager, canManagePermissions, hasPermission } = useAuth();
+  const baseNav = (isBranchManager ? MANAGER_NAV : EMPLOYEE_NAV)
+    .filter((item) => item.sectionKey || !item.permissions
+      || item.permissions.some((code) => hasPermission(code)));
+  // «إدارة الصلاحيات» entry point exists only for its holders; an
+  // explicit deny removes it. Empty sections disappear.
+  const withPermissions = canManagePermissions
+    ? [...baseNav, { sectionKey: 'sections.management' }, { href: '#/admin/role-permissions', labelKey: 'nav.rolePermissions', icon: ShieldCheck }]
     : baseNav;
+  const NAV = withPermissions.filter((item, i) => !item.sectionKey
+    || withPermissions.slice(i + 1).some((next) => !next.sectionKey
+      && withPermissions.indexOf(next) < (withPermissions.findIndex((x, j) => j > i && x.sectionKey) === -1
+        ? withPermissions.length
+        : withPermissions.findIndex((x, j) => j > i && x.sectionKey))));
   const { lang, toggleLang, t } = useLang();
   const [unread, setUnread] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
@@ -103,7 +111,7 @@ export default function Layout({ route, children }) {
         ...item,
         text: t(item.labelKey),
       })),
-    [lang, isBranchManager, canManagePermissions], // eslint-disable-line react-hooks/exhaustive-deps
+    [lang, isBranchManager, canManagePermissions, NAV], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const searchMatches = useMemo(() => {

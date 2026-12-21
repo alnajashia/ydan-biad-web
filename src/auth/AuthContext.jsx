@@ -7,7 +7,8 @@ import {
 } from '../utils/apiErrors';
 import {
   PERMISSIONS_CHANGED_EVENT, USERS_ACTIVATE_CODE, USERS_EDIT_CODE,
-  canManagePermissions, effectivePermissionCodes, hasPermission,
+  canManagePermissions, canManageSettings, hasPermission,
+  parseEffectivePermissions,
 } from '../utils/permissions';
 
 const AuthContext = createContext(null);
@@ -63,34 +64,52 @@ export function AuthProvider({ children }) {
     const stored = tokenStore.user;
     return stored && STAFF_ROLES.includes(stored.role) ? stored : null;
   });
-  // Own effective permissions (GET /me/permissions) — drives whether
-  // «إدارة الصلاحيات» entry points exist for a non-admin. The admin
-  // bypasses every permission, so no fetch is needed for them.
-  const [myPermissions, setMyPermissions] = useState(() => new Set());
+  // Own effective permissions (GET /me/permissions, never cached) for
+  // EVERY role, admin included: an explicit deny against a fellow
+  // admin («إدارة الإعدادات» / «إدارة الصلاحيات») must hide those
+  // menus, pages, buttons and actions — there is no admin bypass
+  // over a deny. null = not loaded yet; gated UI waits for the first
+  // load so a denied surface never flashes from a cached session.
+  const [myPermissions, setMyPermissions] = useState(null);
+  const [deniedPermissions, setDeniedPermissions] = useState(() => new Set());
+  const [knownPermissions, setKnownPermissions] = useState(null);
+  const [permissionsLoaded, setPermissionsLoaded] = useState(false);
   const [permissionsLoading, setPermissionsLoading] = useState(
-    () => Boolean(tokenStore.user && tokenStore.user.role !== 'admin'),
+    () => Boolean(tokenStore.user),
   );
   const myPermissionsFetchedAtRef = useRef(0);
+  const permissionsLoadedRef = useRef(false);
 
   const refreshMyPermissions = useCallback(async (account) => {
     const who = account || tokenStore.user;
-    if (!who || who.role === 'admin') {
-      setMyPermissions(new Set());
+    if (!who) {
+      setMyPermissions(null);
+      setDeniedPermissions(new Set());
+      setKnownPermissions(null);
+      permissionsLoadedRef.current = false;
+      setPermissionsLoaded(false);
       setPermissionsLoading(false);
-      return new Set();
+      return null;
     }
-    setPermissionsLoading(true);
+    if (!permissionsLoadedRef.current) setPermissionsLoading(true);
     try {
       const res = await permissionsApi.mine();
-      const codes = effectivePermissionCodes(res);
+      const { granted, denied, known } = parseEffectivePermissions(res);
       myPermissionsFetchedAtRef.current = Date.now();
-      setMyPermissions(codes);
-      return codes;
+      setMyPermissions(granted);
+      setDeniedPermissions(denied);
+      setKnownPermissions(known);
+      permissionsLoadedRef.current = true;
+      setPermissionsLoaded(true);
+      return granted;
     } catch {
-      // Older backend / endpoint unavailable: no entry points beyond
-      // the admin's, and the server still enforces every endpoint.
-      setMyPermissions(new Set());
-      return new Set();
+      // Endpoint unavailable: keep the last known set (never widen
+      // access on failure); the server still enforces every endpoint.
+      if (!permissionsLoadedRef.current) {
+        permissionsLoadedRef.current = true;
+        setPermissionsLoaded(true);
+      }
+      return null;
     } finally {
       setPermissionsLoading(false);
     }
@@ -100,7 +119,11 @@ export function AuthProvider({ children }) {
   // mid-session request reports the account suspended; drop the in-memory
   // user too, or the shell would bounce #/login straight back home.
   useEffect(() => {
-    const onSessionEnded = () => { setUser(null); setMyPermissions(new Set()); };
+    const onSessionEnded = () => {
+      setUser(null); setMyPermissions(null); setDeniedPermissions(new Set());
+      setKnownPermissions(null); permissionsLoadedRef.current = false;
+      setPermissionsLoaded(false);
+    };
     window.addEventListener(ACCOUNT_SUSPENDED_EVENT, onSessionEnded);
     window.addEventListener(BRANCH_NOT_ASSIGNED_EVENT, onSessionEnded);
     return () => {
@@ -109,9 +132,10 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  // Load own permissions when a non-admin session appears, refresh
-  // them after any permission save, and re-check on window focus
-  // (throttled) so a fresh grant shows its entry point promptly.
+  // Load own permissions when any session appears (admin included),
+  // refresh after any permission save, and re-check on window focus
+  // and on hash-route change (throttled) so a fresh grant/deny by
+  // another admin takes effect without re-login.
   useEffect(() => {
     if (!user) { setPermissionsLoading(false); return undefined; }
     refreshMyPermissions(user);
@@ -122,9 +146,11 @@ export function AuthProvider({ children }) {
     };
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, onChanged);
     window.addEventListener('focus', onFocus);
+    window.addEventListener('hashchange', onFocus);
     return () => {
       window.removeEventListener(PERMISSIONS_CHANGED_EVENT, onChanged);
       window.removeEventListener('focus', onFocus);
+      window.removeEventListener('hashchange', onFocus);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, user?.role]);
@@ -208,7 +234,11 @@ export function AuthProvider({ children }) {
     try { await authApi.logout(); } catch { /* session may already be gone */ }
     tokenStore.clear();
     setUser(null);
-    setMyPermissions(new Set());
+    setMyPermissions(null);
+    setDeniedPermissions(new Set());
+    setKnownPermissions(null);
+    permissionsLoadedRef.current = false;
+    setPermissionsLoaded(false);
     window.location.hash = '#/login';
     loggingOutRef.current = false;
     setLoggingOut(false);
@@ -231,14 +261,17 @@ export function AuthProvider({ children }) {
         loggingOut,
         refreshUser,
         myPermissions,
+        deniedPermissions,
+        permissionsLoaded,
         permissionsLoading,
         refreshMyPermissions,
-        canManagePermissions: canManagePermissions(user, myPermissions),
+        canManagePermissions: canManagePermissions(user, myPermissions, deniedPermissions, knownPermissions),
+        canManageSettings: canManageSettings(user, myPermissions, deniedPermissions, knownPermissions),
         // Separate permissions (2026-12-21): editing a user and
         // activating/suspending a user are granted independently.
-        canEditUsers: hasPermission(user, myPermissions, USERS_EDIT_CODE),
-        canActivateUsers: hasPermission(user, myPermissions, USERS_ACTIVATE_CODE),
-        hasPermission: (code) => hasPermission(user, myPermissions, code),
+        canEditUsers: hasPermission(user, myPermissions, USERS_EDIT_CODE, deniedPermissions, knownPermissions),
+        canActivateUsers: hasPermission(user, myPermissions, USERS_ACTIVATE_CODE, deniedPermissions, knownPermissions),
+        hasPermission: (code) => hasPermission(user, myPermissions, code, deniedPermissions, knownPermissions),
         isAdmin: user?.role === 'admin',
         isBranchManager: user?.role === 'branch_manager',
         isEmployee: user?.role === 'employee',

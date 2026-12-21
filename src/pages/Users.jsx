@@ -110,7 +110,7 @@ async function saveCustomerAddress(user, a) {
 
 export default function Users() {
   const { lang, tr } = useLang();
-  const { user: viewer, canManagePermissions, canEditUsers, canActivateUsers } = useAuth();
+  const { user: viewer, canManagePermissions, canEditUsers, canActivateUsers, hasPermission } = useAuth();
   const [page, setPage] = useState(1);
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -177,9 +177,11 @@ export default function Users() {
         <Field label={tr('الحالة', 'Status')}>
           <Select name="status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} placeholder={tr('كل الحالات', 'All Statuses')} options={optionsFrom(USER_STATUSES, lang)} />
         </Field>
-        <button className="btn primary" onClick={() => setShowCreate(true)}>
-          {tr('+ مستخدم جديد', '+ New User')}
-        </button>
+        {hasPermission('users.create') && (
+          <button className="btn primary" onClick={() => setShowCreate(true)}>
+            {tr('+ مستخدم جديد', '+ New User')}
+          </button>
+        )}
       </div>
 
       <div className="card">
@@ -298,7 +300,7 @@ export default function Users() {
 /* ------------------------------ Detail ------------------------------ */
 export function UserDetailModal({ userId, cities, districts, onClose, onChanged, onEdit }) {
   const { lang, tr, locName } = useLang();
-  const { user: viewer, canEditUsers, canActivateUsers } = useAuth();
+  const { user: viewer, canEditUsers, canActivateUsers, hasPermission } = useAuth();
   const detail = useFetch(() => usersApi.get(userId), [userId]);
   const [notice, setNotice] = useState(null);
   const [actionError, setActionError] = useState(null);
@@ -410,9 +412,11 @@ export function UserDetailModal({ userId, cities, districts, onClose, onChanged,
                 <button className="btn" disabled={busy || blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => onEdit(user)}>{tr('تعديل', 'Edit')}</button>
               </ProtectedAction>
             )}
-            <ProtectedAction blocked={blocked}>
-              <button className="btn danger" disabled={busy || blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={remove}>{tr('حذف المستخدم', 'Delete User')}</button>
-            </ProtectedAction>
+            {hasPermission('users.delete') && (
+              <ProtectedAction blocked={blocked}>
+                <button className="btn danger" disabled={busy || blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={remove}>{tr('حذف المستخدم', 'Delete User')}</button>
+              </ProtectedAction>
+            )}
             <button className="btn" onClick={onClose}>{tr('إغلاق', 'Close')}</button>
           </div>
         </>

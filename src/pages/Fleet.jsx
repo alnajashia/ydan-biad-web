@@ -3,11 +3,13 @@ import { useFetch, pageOf } from '../hooks/useFetch';
 import { fleetApi } from '../api/endpoints';
 import { Empty, ErrorBox, Field, Modal, Select, Spinner, optionsFrom, optionsFromList } from '../components/ui';
 import { useLang } from '../i18n/LanguageContext';
+import { useAuth } from '../auth/AuthContext';
 import { USER_STATUSES, VEHICLE_STATUSES, VEHICLE_TYPES, fmtNum, label } from '../utils/labels';
 import { changed, filled } from '../utils/formState';
 
 export default function Fleet() {
   const { tr } = useLang();
+  const { hasPermission } = useAuth();
   const [tab, setTab] = useState('vehicles');
   return (
     <div>
@@ -58,9 +60,11 @@ function VehiclesTab() {
       {notice && <div className="alert ok">{notice}</div>}
       <ErrorBox error={actionError} />
       <div className="toolbar ui-list-toolbar">
+        {hasPermission('vehicles.manage') && (
         <button className="btn primary" onClick={() => setForm({})}>
           {tr('+ مركبة جديدة', '+ New Vehicle')}
         </button>
+        )}
       </div>
       <div className="card">
         {list.loading && <Spinner />}
@@ -95,8 +99,10 @@ function VehiclesTab() {
                     <td>{fmtNum(v.max_load_kg)}</td>
                     <td>
                       <div className="btn-row">
+                        {hasPermission('vehicles.manage') && (<>
                         <button className="btn small" onClick={() => setForm(v)}>{tr('تعديل', 'Edit')}</button>
                         <button className="btn small danger" disabled={!!busyId} onClick={() => remove(v)}>{busyId === v.id ? tr('جارٍ الحذف…', 'Deleting…') : tr('حذف', 'Delete')}</button>
+                        </>)}
                       </div>
                     </td>
                   </tr>

@@ -19,7 +19,7 @@ import { useAuth } from '../auth/AuthContext';
 
 export default function Employees() {
   const { lang, tr } = useLang();
-  const { user: viewer, canManagePermissions, canEditUsers, canActivateUsers } = useAuth();
+  const { user: viewer, canManagePermissions, canEditUsers, canActivateUsers, hasPermission } = useAuth();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -130,9 +130,11 @@ export default function Employees() {
         <span className="hint" role="status">
           {tr(`${visible.length} من ${items.length} موظف`, `${visible.length} of ${items.length} employees`)}
         </span>
-        <button className="btn primary ui-toolbar-end" onClick={() => { setEditing(null); setShowForm(true); }}>
-          {tr('+ موظف جديد', '+ New Employee')}
-        </button>
+        {hasPermission('employees.create') && (
+          <button className="btn primary ui-toolbar-end" onClick={() => { setEditing(null); setShowForm(true); }}>
+            {tr('+ موظف جديد', '+ New Employee')}
+          </button>
+        )}
       </div>
 
       <div className="card">
@@ -172,7 +174,7 @@ export default function Employees() {
                       <td>
                         <div className="btn-row">
                           {u && <button className="btn small" onClick={() => setDetailUser(u)}>{tr('تفاصيل', 'Details')}</button>}
-                          {canEditUsers && (
+                          {hasPermission('employees.edit') && (
                             <ProtectedAction blocked={blocked}>
                               <button className="btn small" disabled={blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => { setEditing(emp); setShowForm(true); }}>
                                 {tr('تعديل ملف الموظف', 'Edit Profile')}
@@ -200,11 +202,13 @@ export default function Employees() {
                                 <button className="btn small danger" disabled={!!busyKey || blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => act(`suspend-${u.id}`, () => usersApi.suspend(u.id), tr(`تم إيقاف حساب ${u.full_name}`, `Suspended account for ${u.full_name}`))}>{busyKey === `suspend-${u.id}` ? tr('جارٍ الإيقاف…', 'Suspending…') : tr('إيقاف الحساب', 'Suspend')}</button>
                               </ProtectedAction>
                             ))}
+                          {hasPermission('employees.delete') && (
                           <ProtectedAction blocked={blocked}>
                             <button className="btn small danger" disabled={!!busyKey || blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => remove(emp, blocked)}>
                               {busyKey === `delete-${emp.id}` ? tr('جارٍ الحذف…', 'Deleting…') : tr('حذف', 'Delete')}
                             </button>
                           </ProtectedAction>
+                          )}
                         </div>
                       </td>
                     </tr>

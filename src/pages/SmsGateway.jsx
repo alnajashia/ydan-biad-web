@@ -4,6 +4,8 @@ import { clearApiCache } from '../api/client';
 import { useLang } from '../i18n/LanguageContext';
 import { fmtDateTime } from '../utils/labels';
 import { Empty, ErrorBox, Field, Modal, Pagination, Select, Spinner } from '../components/ui';
+import { useAuth } from '../auth/AuthContext';
+import { permissionDeniedMessage } from '../utils/permissions';
 
 // Plain-language page: the system writes text messages (verification
 // codes, shipment updates…) and a company phone sends them. This page
@@ -252,6 +254,7 @@ function ModernSwitch({ id, checked, onChange, label, hint, onText, offText }) {
 
 export default function SmsGateway() {
   const { lang, tr } = useLang();
+  const { canManageSettings, permissionsLoaded } = useAuth();
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -311,13 +314,14 @@ export default function SmsGateway() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter, deviceFilter, page, lang, applySettings]);
 
-  useEffect(() => { loadAll(false); }, [loadAll]);
+  useEffect(() => { if (canManageSettings) loadAll(false); }, [loadAll, canManageSettings]);
 
   // Near-real-time updates without a separate WebSocket server:
   // poll a tiny revision probe every 2 seconds while the page is
   // visible, and reload the log/stats silently only on change.
   // This makes queued -> sending -> sent appear on its own.
   useEffect(() => {
+    if (!canManageSettings) return undefined;
     let cancelled = false;
 
     const checkLive = async () => {
@@ -350,7 +354,7 @@ export default function SmsGateway() {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [loadAll]);
+  }, [loadAll, canManageSettings]);
 
   const handleRetry = async (id) => {
     if (retryingId) return;
@@ -408,6 +412,12 @@ export default function SmsGateway() {
   const lineLabel = (slot) => (slot === 2
     ? tr('الشريحة الثانية', 'Second line')
     : tr('الشريحة الأولى', 'First line'));
+
+  // «إدارة الإعدادات» denied (admin included): no SMS interface at
+  // all, and no settings/device/message fetch was made above.
+  if (permissionsLoaded && !canManageSettings) {
+    return <div className="alert error">{permissionDeniedMessage('settings.manage', lang)}</div>;
+  }
 
   return (
     <div>

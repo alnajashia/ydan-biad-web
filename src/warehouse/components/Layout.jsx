@@ -6,20 +6,27 @@ import { ROLES, label } from '../utils/labels';
 // Keeper-only navigation. No admin/employee pages exist in this console.
 const KEEPER_NAV = [
   { section: 'المخزن' },
-  { href: '#/warehouse/transfers', text: 'تحويلات المخزن المعلّقة' },
+  { href: '#/warehouse/transfers', text: 'تحويلات المخزن المعلّقة', permissions: ['warehouse.manage'] },
   { section: 'الرحلات' },
-  { href: '#/warehouse/handover', text: 'تسليم شحنات للسائق' },
-  { href: '#/warehouse/receive', text: 'استلام شحنات من السائق' },
+  { href: '#/warehouse/handover', text: 'تسليم شحنات للسائق', permissions: ['trips.handover'] },
+  { href: '#/warehouse/receive', text: 'استلام شحنات من السائق', permissions: ['trips.arrive'] },
   { section: 'عام' },
   { href: '#/warehouse/notifications', text: 'الإشعارات' },
   { href: '#/warehouse/change-password', text: 'تغيير كلمة المرور' },
 ];
 
 export default function Layout({ route, children }) {
-  const { user, logout, loggingOut, canManagePermissions } = useAuth();
-  const nav = canManagePermissions
-    ? [...KEEPER_NAV, { section: 'الصلاحيات' }, { href: '#/admin/role-permissions', text: 'إدارة الصلاحيات' }]
-    : KEEPER_NAV;
+  const { user, logout, loggingOut, canManagePermissions, hasPermission } = useAuth();
+  const baseNav = KEEPER_NAV.filter((item) => item.section || !item.permissions
+    || item.permissions.some((code) => hasPermission(code)));
+  const withPermissions = canManagePermissions
+    ? [...baseNav, { section: 'الصلاحيات' }, { href: '#/admin/role-permissions', text: 'إدارة الصلاحيات' }]
+    : baseNav;
+  const nav = withPermissions.filter((item, i) => !item.section
+    || withPermissions.slice(i + 1).some((next) => !next.section
+      && withPermissions.indexOf(next) < (withPermissions.findIndex((x, j) => j > i && x.section) === -1
+        ? withPermissions.length
+        : withPermissions.findIndex((x, j) => j > i && x.section))));
   const [unread, setUnread] = useState(0);
 
   useEffect(() => {

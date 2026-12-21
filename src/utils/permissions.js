@@ -1,12 +1,17 @@
 // «إدارة الصلاحيات» (permissions.manage) — the permission that lets a
-// non-admin staff member open the permission-management screens
-// (role defaults + per-employee / per-job overrides). The admin always
-// has it. The backend catalog is the source of truth once it serves
+// staff member open the permission-management screens (role defaults
+// + per-employee / per-job overrides). NO role bypasses an explicit
+// deny in the UI: another system admin can explicitly deny
+// «إدارة الصلاحيات» / «إدارة الإعدادات» to a fellow admin and every
+// menu, page, button and action for it must disappear (2026-12-21).
+// The backend effective map (GET /me/permissions) is authoritative;
+// the backend catalog is the source of truth once it serves
 // the code; until then the entry below guarantees the permission is
 // visible, labelled in plain Arabic and grantable/withholdable in
 // every permissions UI instead of leaking a raw code to the user.
 
 export const PERMISSIONS_MANAGE_CODE = 'permissions.manage';
+export const SETTINGS_MANAGE_CODE = 'settings.manage';
 
 // «تعديل المستخدمين» and «تفعيل/إيقاف المستخدمين» are two separate
 // permissions (Ahmed, 2026-12-21): holding one never implies the
@@ -47,8 +52,18 @@ export const USERS_ACTIVATE_ENTRY = {
 };
 
 // Every permission the UI guarantees in the catalog, in display order.
+export const SETTINGS_MANAGE_ENTRY = {
+  code: SETTINGS_MANAGE_CODE,
+  label_ar: 'إدارة الإعدادات',
+  label_en: 'Manage Settings',
+  description_ar: 'فتح صفحات الإعدادات، ومنها إعدادات رسائل الهاتف النصية وأجهزتها.',
+  description_en: 'Open the settings screens, including text-message (SMS) settings and devices.',
+  group: 'الإشراف',
+};
+
 export const GUARANTEED_PERMISSION_ENTRIES = [
   PERMISSIONS_MANAGE_ENTRY,
+  SETTINGS_MANAGE_ENTRY,
   USERS_EDIT_ENTRY,
   USERS_ACTIVATE_ENTRY,
 ];
@@ -118,56 +133,142 @@ export function permissionDescription(p, lang) {
 }
 
 // Parse GET /me/permissions (and any permissions field riding on the
-// user object) defensively. Known backend shape:
-//   { role, permissions: { 'shipments.view': true, ... } }  (effective map)
-// Also accepted: a list of codes, a list of {code, granted}, an
-// `effective` map, or the same wrapped in `data`.
-export function effectivePermissionCodes(res) {
-  const codes = new Set();
-  const collect = (value) => {
+// user object) defensively. Backend contract (authoritative):
+//   { role, permissions: { 'settings.manage': false, ... } }
+// where the map is the EFFECTIVE result for every role — including
+// admin: all catalog codes true EXCEPT an explicit per-user/job deny,
+// which is false and wins over role defaults and job grants. Also
+// accepted: `effective` map, `overrides`/`denied` (explicit denies),
+// a list of codes, a list of {code, granted}, wrapped in `data`.
+// An explicit deny ALWAYS wins over any grant in the same payload.
+export function parseEffectivePermissions(res) {
+  const granted = new Set();
+  const denied = new Set();
+  const known = new Set();
+  const collect = (value, denyOnly = false) => {
     if (!value) return;
     if (Array.isArray(value)) {
       value.forEach((item) => {
-        if (typeof item === 'string') codes.add(item);
-        else if (item && typeof item.code === 'string' && item.granted !== false && item.value !== false) codes.add(item.code);
+        if (typeof item === 'string') {
+          known.add(item);
+          if (denyOnly) denied.add(item); else granted.add(item);
+        } else if (item && typeof item.code === 'string') {
+          known.add(item.code);
+          if (denyOnly || item.granted === false || item.value === false) denied.add(item.code);
+          else granted.add(item.code);
+        }
       });
       return;
     }
     if (typeof value === 'object') {
-      Object.entries(value).forEach(([code, granted]) => {
-        if (granted === true) codes.add(code);
+      Object.entries(value).forEach(([code, value2]) => {
+        if (value2 === true) { known.add(code); if (denyOnly) denied.add(code); else granted.add(code); }
+        else if (value2 === false) { known.add(code); denied.add(code); }
       });
     }
   };
+  const collectRoot = (root) => {
+    if (!root || typeof root !== 'object') return;
+    collect(root.permissions);
+    collect(root.effective);
+    collect(root.overrides, false); // false entries land in denied
+    collect(root.denied, true);
+    collect(root.denied_permissions, true);
+  };
   const root = res && typeof res === 'object' ? res : {};
-  collect(root.permissions);
-  collect(root.effective);
-  if (root.data && typeof root.data === 'object' && !Array.isArray(root.data)) {
-    collect(root.data.permissions);
-    collect(root.data.effective);
-  } else {
-    collect(root.data);
-  }
-  return codes;
+  collectRoot(root);
+  if (root.data && typeof root.data === 'object' && !Array.isArray(root.data)) collectRoot(root.data);
+  else collect(root.data);
+  denied.forEach((code) => granted.delete(code)); // deny wins, always
+  return { granted, denied, known };
 }
 
-export function canManagePermissions(user, myCodes) {
-  if (!user) return false;
-  if (user.role === 'admin') return true;
-  if (myCodes && typeof myCodes.has === 'function' && myCodes.has(PERMISSIONS_MANAGE_CODE)) return true;
-  // A permissions field on the user object itself (login / me payload).
-  return effectivePermissionCodes(user).has(PERMISSIONS_MANAGE_CODE);
+export function effectivePermissionCodes(res) {
+  return parseEffectivePermissions(res).granted;
 }
 
-// Generic permission check: the admin bypasses every permission; a
-// non-admin needs the exact code in their effective permissions
-// (GET /me/permissions) or on the user object itself. Holding
-// users.edit never implies users.activate, and vice versa.
-export function hasPermission(user, myCodes, code) {
+export function deniedPermissionCodes(res) {
+  return parseEffectivePermissions(res).denied;
+}
+
+// Permission check with NO admin bypass over an explicit deny:
+//  - explicit deny (effective map false / overrides false) -> false
+//    for every role, admin included, whatever role/job grants say;
+//  - explicit grant in the backend effective map -> true;
+//  - code absent from a loaded effective map: admin keeps access
+//    (catalog may lag the UI), non-admin does not;
+//  - permissions not loaded yet (myCodes == null): admin fallback so
+//    the shell can render, but AuthContext blocks gated rendering
+//    until the first load settles, so nothing denied flashes.
+export function hasPermission(user, myCodes, code, deniedCodes, knownCodes) {
   if (!user || !code) return false;
-  if (user.role === 'admin') return true;
-  if (myCodes && typeof myCodes.has === 'function' && myCodes.has(code)) return true;
-  return effectivePermissionCodes(user).has(code);
+  const fromUser = parseEffectivePermissions(user);
+  if (deniedCodes?.has?.(code) || fromUser.denied.has(code)) return false;
+  if (myCodes?.has?.(code)) return true;
+  if (knownCodes?.has?.(code)) return false; // present but not granted
+  if (fromUser.granted.has(code)) return true;
+  // Absent hides too once the backend serves the full effective map
+  // (every catalog code present): a code missing from a complete map
+  // is not granted, admin included. Only a missing/partial map (old
+  // backend) falls back to the admin role so the console still opens.
+  if (myCodes != null && knownCodes && knownCodes.size >= 10) return false;
+  return user.role === 'admin';
+}
+
+export function canManagePermissions(user, myCodes, deniedCodes, knownCodes) {
+  return hasPermission(user, myCodes, PERMISSIONS_MANAGE_CODE, deniedCodes, knownCodes);
+}
+
+export function canManageSettings(user, myCodes, deniedCodes, knownCodes) {
+  return hasPermission(user, myCodes, SETTINGS_MANAGE_CODE, deniedCodes, knownCodes);
+}
+
+// Plain Arabic/English names for blocked-route messages — never codes.
+export const PERMISSION_LABELS = {
+  'reports.view': ['عرض التقارير ولوحة المعلومات', 'View Reports & Dashboard'],
+  'shipments.view': ['عرض الشحنات', 'View Shipments'],
+  'users.view': ['عرض المستخدمين', 'View Users'],
+  'employees.view': ['عرض الموظفين', 'View Employees'],
+  'jobs.manage': ['إدارة الوظائف', 'Manage Job Titles'],
+  'branches.view': ['عرض الفروع', 'View Branches'],
+  'branches.manage': ['إدارة الفروع', 'Manage Branches'],
+  'locations.manage': ['إدارة المدن والمديريات', 'Manage Cities & Districts'],
+  'prices.manage': ['إدارة أسعار الشحن', 'Manage Shipping Prices'],
+  'vehicles.manage': ['إدارة المركبات', 'Manage Vehicles'],
+  'vehicle_types.manage': ['إدارة أنواع المركبات', 'Manage Vehicle Types'],
+  'drivers.view': ['عرض السائقين', 'View Drivers'],
+  'trips.manage': ['إدارة الرحلات', 'Manage Trips'],
+  'parcel_types.manage': ['إدارة أنواع الطرود', 'Manage Parcel Types'],
+  'schedules.manage': ['إدارة مواعيد الفروع والإجازات', 'Manage Branch Schedules'],
+  'permissions.manage': ['إدارة الصلاحيات', 'Manage Permissions'],
+  'settings.manage': ['إدارة الإعدادات', 'Manage Settings'],
+};
+
+// Which permission(s) open each admin page (any-of). A denied code
+// hides the menu entry AND blocks the direct route. Notifications
+// have no catalog code and stay role-gated.
+export const ADMIN_ROUTE_PERMISSIONS = {
+  '/dashboard': ['reports.view'],
+  '/reports': ['reports.view'],
+  '/shipments': ['shipments.view'],
+  '/users': ['users.view'],
+  '/employees': ['employees.view'],
+  '/jobs': ['jobs.manage'],
+  '/locations': ['branches.view', 'branches.manage', 'locations.manage', 'prices.manage'],
+  '/fleet': ['vehicles.manage', 'vehicle_types.manage', 'drivers.view'],
+  '/trips': ['trips.manage'],
+  '/parcel-types': ['parcel_types.manage'],
+  '/schedules': ['schedules.manage'],
+  '/sms-gateway': ['settings.manage'],
+  '/role-permissions': ['permissions.manage'],
+};
+
+export function permissionDeniedMessage(code, lang) {
+  const label = PERMISSION_LABELS[code];
+  if (lang === 'en') {
+    return `You do not have the "${label ? label[1] : 'required'}" permission, so this page is not available to you. Ask the system admin if you need it.`;
+  }
+  return `ليست لديك صلاحية «${label ? label[0] : 'الوصول إلى هذه الصفحة'}»، لذلك هذه الصفحة غير متاحة لك. تواصل مع مدير النظام إذا كنت تحتاج هذه الصلاحية.`;
 }
 
 // ---------- Protected users («حماية هذا المستخدم») ----------

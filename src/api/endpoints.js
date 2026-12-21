@@ -55,7 +55,8 @@ export const permissionsApi = {
   saveForJob: (id, overrides) => api(`/admin/jobs/${id}/permissions`, { method: 'PUT', body: { overrides } }),
   forRole: (role) => api(`/admin/roles/${role}/permissions`),
   saveForRole: (role, permissions) => api(`/admin/roles/${role}/permissions`, { method: 'PUT', body: { permissions } }),
-  mine: () => api('/me/permissions'),
+  // Never cached: a fresh explicit deny must hide UI at once.
+  mine: () => api('/me/permissions', { noCache: true }),
 };
 
 // ---------- admin: locations & pricing ----------

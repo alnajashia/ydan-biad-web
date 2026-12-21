@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useAuth } from '../auth/AuthContext';
 import { useFetch, pageOf } from '../hooks/useFetch';
 import { fleetApi, referenceApi, reportsApi, tripsApi } from '../api/endpoints';
 import { Empty, ErrorBox, Field, Modal, Pagination, Select, Spinner, optionsFrom, optionsFromList } from '../components/ui';
@@ -14,6 +15,7 @@ function useBranchNames() {
 
 export function TripsList() {
   const { lang, tr } = useLang();
+  const { hasPermission } = useAuth();
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const [showCreate, setShowCreate] = useState(false);
@@ -40,9 +42,11 @@ export function TripsList() {
             options={optionsFrom(TRIP_STATUSES, lang)}
           />
         </Field>
-        <button className="btn primary" onClick={() => setShowCreate(true)}>
-          {tr('+ رحلة جديدة', '+ New Trip')}
-        </button>
+        {hasPermission('trips.manage') && (
+          <button className="btn primary" onClick={() => setShowCreate(true)}>
+            {tr('+ رحلة جديدة', '+ New Trip')}
+          </button>
+        )}
       </div>
       <div className="card">
         {list.loading && <Spinner />}
@@ -191,6 +195,7 @@ function TripCreateModal({ onClose, onDone }) {
 
 export function TripDetail({ tripId }) {
   const { lang, tr } = useLang();
+  const { hasPermission } = useAuth();
   const { byId } = useBranchNames();
   const detail = useFetch(() => tripsApi.get(tripId), [tripId]);
   const trip = detail.data?.trip;
@@ -294,17 +299,17 @@ export function TripDetail({ tripId }) {
               {trip.notes && (<><dt>{tr('ملاحظات', 'Notes')}</dt><dd>{trip.notes}</dd></>)}
             </dl>
             <div className="btn-row" style={{ marginTop: 14 }}>
-              {trip.status === 'scheduled' && (
+              {trip.status === 'scheduled' && hasPermission('trips.transition') && (
                 <button className="btn teal" disabled={busy} onClick={depart}>
                   {tr('بدء الرحلة (مغادرة)', 'Start Trip (Depart)')}
                 </button>
               )}
-              {trip.status === 'in_progress' && (
+              {trip.status === 'in_progress' && hasPermission('trips.arrive') && (
                 <button className="btn teal" disabled={busy} onClick={() => setShowArrive(true)}>
                   {tr('تسجيل الوصول', 'Record Arrival')}
                 </button>
               )}
-              {(trip.status === 'scheduled' || trip.status === 'in_progress') && (
+              {(trip.status === 'scheduled' || trip.status === 'in_progress') && hasPermission('trips.transition') && (
                 <button
                   className="btn danger"
                   disabled={busy}
@@ -328,7 +333,7 @@ export function TripDetail({ tripId }) {
 
           <div className="card">
             <h3 className="fy-card-title ui-card-heading">{tr('شحنات الرحلة', 'Trip Shipments')}</h3>
-            {trip.status === 'scheduled' && (
+            {trip.status === 'scheduled' && hasPermission('trips.manage') && (
               <form onSubmit={assign} style={{ marginBottom: 14 }}>
                 <ShipmentPicker
                   key={pickerKey}
@@ -364,7 +369,7 @@ export function TripDetail({ tripId }) {
                         <td dir="ltr" style={{ textAlign: alignStart }}>{s.tracking_number}</td>
                         <td><span className={`badge ${statusBadgeClass(s.status)}`}>{label(SHIPMENT_STATUSES, s.status, lang)}</span></td>
                         <td>{fmtNum(s.total_weight)}</td>
-                        {trip.status === 'scheduled' && (
+                        {trip.status === 'scheduled' && hasPermission('trips.manage') && (
                           <td>
                             <button
                               className="btn small danger"

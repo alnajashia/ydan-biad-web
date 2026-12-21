@@ -3,6 +3,7 @@ import { useFetch, pageOf } from '../hooks/useFetch';
 import { parcelTypesApi, parcelTypeRequestsApi } from '../api/endpoints';
 import { Empty, ErrorBox, Field, Modal, Pagination, Select, Spinner, optionsFrom } from '../components/ui';
 import { useLang } from '../i18n/LanguageContext';
+import { useAuth } from '../auth/AuthContext';
 import { PARCEL_TYPE_REQUEST_STATUSES, fmtDateTime, label, statusBadgeClass } from '../utils/labels';
 import { changed, filled } from '../utils/formState';
 
@@ -11,6 +12,7 @@ import { changed, filled } from '../utils/formState';
 // above, so the types list reloads after a review.
 export default function ParcelTypes() {
   const { tr } = useLang();
+  const { hasPermission } = useAuth();
   const [notice, setNotice] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [form, setForm] = useState(null); // null | {} (new) | type (edit)
@@ -86,7 +88,7 @@ export default function ParcelTypes() {
         <span className="hint" role="status">
           {tr(`النتائج: ${visibleTypes.length} من ${typeItems.length} نوع طرد`, `Results: ${visibleTypes.length} of ${typeItems.length} parcel types`)}
         </span>
-        <button className="btn primary ui-toolbar-end" onClick={() => setForm({})}>{tr('+ نوع طرد جديد', '+ New Parcel Type')}</button>
+        {hasPermission('parcel_types.manage') && <button className="btn primary ui-toolbar-end" onClick={() => setForm({})}>{tr('+ نوع طرد جديد', '+ New Parcel Type')}</button>}
       </div>
 
       <div className="card">
@@ -115,8 +117,10 @@ export default function ParcelTypes() {
                     <td dir="ltr" style={{ textAlign: 'right' }}>{type.code || '—'}</td>
                     <td>
                       <div className="btn-row">
+                        {hasPermission('parcel_types.manage') && (<>
                         <button className="btn small" onClick={() => setForm(type)}>{tr('تعديل', 'Edit')}</button>
                         <button className="btn small danger" disabled={!!busyId} onClick={() => removeType(type)}>{busyId === type.id ? tr('جارٍ الحذف…', 'Deleting…') : tr('حذف', 'Delete')}</button>
+                        </>)}
                       </div>
                     </td>
                   </tr>
@@ -225,6 +229,7 @@ function ParcelTypeForm({ type, onClose, onDone }) {
 
 function RequestsSection({ onNotice, onError, onApproved }) {
   const { lang, tr } = useLang();
+  const { hasPermission } = useAuth();
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState(null);
@@ -320,8 +325,10 @@ function RequestsSection({ onNotice, onError, onApproved }) {
                     <td>
                       {r.status === 'pending' && (
                         <div className="btn-row">
+                          {hasPermission('parcel_types.manage') && (<>
                           <button className="btn small teal" disabled={!!busyId} onClick={() => review(r, true)}>{busyId === r.id ? tr('جارٍ التنفيذ…', 'Working…') : tr('اعتماد', 'Approve')}</button>
                           <button className="btn small danger" disabled={!!busyId} onClick={() => review(r, false)}>{busyId === r.id ? tr('جارٍ التنفيذ…', 'Working…') : tr('رفض', 'Reject')}</button>
+                          </>)}
                         </div>
                       )}
                     </td>
