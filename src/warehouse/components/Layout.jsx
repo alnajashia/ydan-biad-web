@@ -16,7 +16,10 @@ const KEEPER_NAV = [
 ];
 
 export default function Layout({ route, children }) {
-  const { user, logout, loggingOut } = useAuth();
+  const { user, logout, loggingOut, canManagePermissions } = useAuth();
+  const nav = canManagePermissions
+    ? [...KEEPER_NAV, { section: 'الصلاحيات' }, { href: '#/admin/role-permissions', text: 'إدارة الصلاحيات' }]
+    : KEEPER_NAV;
   const [unread, setUnread] = useState(0);
 
   useEffect(() => {
@@ -39,7 +42,7 @@ export default function Layout({ route, children }) {
           <div className="sub">وحدة تحكم أمين المخزن</div>
         </div>
         <nav>
-          {KEEPER_NAV.map((item, i) =>
+          {nav.map((item, i) =>
             item.section ? (
               <div key={i} className="nav-section">{item.section}</div>
             ) : (
