@@ -6,7 +6,8 @@ import { PasswordInput } from '../components/fields';
 import { useLang } from '../i18n/LanguageContext';
 import { ForgotPasswordForm } from '../components/PasswordFlows';
 import {
-  ACCOUNT_SUSPENDED_EVENT, API_ERROR_MESSAGES, consumeAccountSuspendedNotice,
+  ACCOUNT_SUSPENDED_EVENT, API_ERROR_MESSAGES, BRANCH_NOT_ASSIGNED_EVENT,
+  consumeAccountSuspendedNotice, consumeBranchNotAssignedNotice,
   formatWaitDuration, loginErrorPresentation,
 } from '../utils/apiErrors';
 
@@ -24,15 +25,29 @@ export default function Login() {
   const [forgot, setForgot] = useState(false);
   // «تم إيقاف حسابك» notice after a mid-session suspension redirect.
   const [suspendedNotice, setSuspendedNotice] = useState(false);
+  // «حسابك غير مرتبط بفرع…» notice after a mid-session branch loss —
+  // the backend's own message, kept exactly as sent.
+  const [branchNotice, setBranchNotice] = useState(null);
 
   useEffect(() => {
     if (consumeAccountSuspendedNotice()) setSuspendedNotice(true);
+    const branch = consumeBranchNotAssignedNotice();
+    if (branch) setBranchNotice(branch === '1' ? API_ERROR_MESSAGES[lang].branchNotAssigned : branch);
     const onSuspended = () => {
       consumeAccountSuspendedNotice();
       setSuspendedNotice(true);
     };
+    const onBranchLost = () => {
+      const notice = consumeBranchNotAssignedNotice();
+      setBranchNotice(notice && notice !== '1' ? notice : API_ERROR_MESSAGES[lang].branchNotAssigned);
+    };
     window.addEventListener(ACCOUNT_SUSPENDED_EVENT, onSuspended);
-    return () => window.removeEventListener(ACCOUNT_SUSPENDED_EVENT, onSuspended);
+    window.addEventListener(BRANCH_NOT_ASSIGNED_EVENT, onBranchLost);
+    return () => {
+      window.removeEventListener(ACCOUNT_SUSPENDED_EVENT, onSuspended);
+      window.removeEventListener(BRANCH_NOT_ASSIGNED_EVENT, onBranchLost);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -53,6 +68,7 @@ export default function Login() {
     setRetryRemaining(null);
     setRetryDeadline(null);
     setSuspendedNotice(false);
+    setBranchNotice(null);
     setFieldErrors(null);
     try {
       const signedIn = await login(phone, password);
@@ -116,6 +132,9 @@ export default function Login() {
           )}
           {!error && suspendedNotice && (
             <div className="alert error">{API_ERROR_MESSAGES[lang].suspendedSession}</div>
+          )}
+          {!error && !suspendedNotice && branchNotice && (
+            <div className="alert error">{branchNotice}</div>
           )}
           <Field label={t('login.phoneLabel')} name="phone" errors={fieldErrors}>
             <input

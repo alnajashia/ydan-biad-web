@@ -45,6 +45,7 @@ export const API_ERROR_MESSAGES = {
     generic: 'حدث خطأ، حاول مرة أخرى',
     loginFallback: 'تعذر تسجيل الدخول',
     roleNotAllowed: 'هذا الحساب غير مصرّح له باستخدام هذه اللوحة.',
+    branchNotAssigned: 'حسابك غير مرتبط بفرع بعد. تواصل مع مدير النظام لربط حسابك بفرع، ثم سجّل الدخول مرة أخرى.',
   },
   en: {
     credentials: 'Phone number or password is incorrect',
@@ -69,6 +70,7 @@ export const API_ERROR_MESSAGES = {
     generic: 'An error occurred, please try again',
     loginFallback: 'Unable to sign in',
     roleNotAllowed: 'This account is not authorized to use this console.',
+    branchNotAssigned: 'Your account is not assigned to a branch yet. Ask the system administrator to assign your account to a branch, then sign in again.',
   },
 };
 
@@ -405,6 +407,11 @@ const CREDENTIALS_CODES = new Set([
   'invalid_password', 'wrong_password', 'phone_not_found', 'user_not_found',
   'account_not_found', 'invalid_login',
 ]);
+const BRANCH_NOT_ASSIGNED_CODES = new Set([
+  'branch_not_assigned', 'no_branch_assigned', 'not_assigned_to_branch',
+  'branch_assignment_required', 'staff_branch_required', 'branch_required_for_staff',
+  'employee_branch_not_assigned', 'user_branch_not_assigned',
+]);
 const SUSPENDED_CODES = new Set([
   'account_suspended', 'account_not_active', 'account_inactive', 'suspended',
   'inactive', 'account_disabled', 'account_blocked', 'pending_activation',
@@ -416,6 +423,8 @@ const SUSPENDED_CODES = new Set([
 // incorrect." / "This account is not active."); newer backend wording may
 // be Arabic and/or carry a code — both are handled here.
 const PATTERNS = {
+  branchNotAssigned:
+    /not (yet )?assigned to (a |any )?branch|no branch (is )?assigned|branch assignment (is )?required|without (a )?branch assignment|حسابك غير مرتبط بفرع|غير مرتبط بفرع|لم يتم ربط[^.]*بفرع|غير معيّن[^.]*فرع|غير معين[^.]*فرع|لا يوجد فرع[^.]*(مرتبط|معيّن|معين)|بدون فرع/i,
   suspended:
     /(account|user)[^.]*(suspended|inactive|not active|disabled|blocked|deactivated)|suspended account|not active|awaiting activation|pending activation|not (yet )?activated|موقوف|تم إيقاف|غير مفعّل|غير مفعل|لم يتم تفعيل|بانتظار التفعيل|بانتظار التأكيد|بانتظار تأكيد|ينتظر التفعيل|لم يتم تأكيد|قيد المراجعة|غير نشط|معطّل|معطل|محظور/i,
   credentials:
@@ -438,6 +447,7 @@ const PATTERNS = {
 
 function classify(text, status, code) {
   const normalizedCode = typeof code === 'string' ? code.trim().toLowerCase() : '';
+  if (BRANCH_NOT_ASSIGNED_CODES.has(normalizedCode)) return 'branchNotAssigned';
   if (CREDENTIALS_CODES.has(normalizedCode)) return 'credentials';
   if (SUSPENDED_CODES.has(normalizedCode)) return 'suspended';
   if (normalizedCode === 'too_many_attempts' || normalizedCode === 'throttled'
@@ -447,7 +457,7 @@ function classify(text, status, code) {
   const value = typeof text === 'string' ? text : '';
   // Suspended before credentials: it is only revealed after the backend
   // has accepted the credentials, and its wording must win if both appear.
-  for (const kind of ['suspended', 'credentials', 'network', 'tooManyAttempts',
+  for (const kind of ['branchNotAssigned', 'suspended', 'credentials', 'network', 'tooManyAttempts',
     'fileTooLarge', 'fileType', 'sessionExpired', 'forbidden', 'validation',
     'taken', 'conflict', 'required', 'invalidValue', 'server', 'notFound']) {
     if (value && PATTERNS[kind].test(value)) return kind;
@@ -519,6 +529,13 @@ export function localizeApiMessage(message, lang, {
     return takenMessage(resolvedField, lang);
   }
 
+  // Branch-assignment rejection: the backend's own plain wording is
+  // shown exactly as sent — never replaced by a generic error.
+  if (kind === 'branchNotAssigned') {
+    if (lang !== 'en' && isArabicText(text)) return text;
+    if (lang === 'en' && text && !isArabicText(text)) return text;
+    return msgs.branchNotAssigned;
+  }
   if (lang === 'en') {
     // Known login cases map to English even when the backend sent Arabic;
     // everything else is shown as the backend sent it.
@@ -557,6 +574,11 @@ export function localizeFieldErrors(errors, lang, { retryAfterSeconds } = {}) {
       const kind = classify(text);
       if (kind === 'tooManyAttempts') {
         return tooManyMessage(text, lang, retryAfterSeconds);
+      }
+      if (kind === 'branchNotAssigned') {
+        if (lang !== 'en' && isArabicText(text)) return text;
+        if (lang === 'en' && text && !isArabicText(text)) return text;
+        return msgs.branchNotAssigned;
       }
       if (kind === 'credentials') return msgs.credentials;
       if (kind === 'suspended') {
@@ -626,6 +648,17 @@ export function loginErrorPresentation(err, lang, fallback) {
   const joined = texts.join('\n');
   const kind = classify(joined, status === 401 ? null : status, code);
 
+  if (kind === 'branchNotAssigned') {
+    // Surface the backend's branch-assignment message exactly (Arabic
+    // UI keeps its Arabic wording; English UI keeps its English one).
+    const exact = lang !== 'en'
+      ? texts.find((text) => isArabicText(text) && PATTERNS.branchNotAssigned.test(text))
+      : texts.find((text) => !isArabicText(text) && PATTERNS.branchNotAssigned.test(text));
+    return {
+      message: exact || msgs.branchNotAssigned,
+      fieldErrors: null, retryAfterSeconds: null,
+    };
+  }
   if (kind === 'suspended') {
     const arabic = texts.find((text) => isArabicText(text) && PATTERNS.suspended.test(text));
     return {
@@ -746,4 +779,54 @@ export function isAccountSuspendedError({ status, code, message, errors } = {}) 
   if (texts.some((text) => SUSPENDED_SESSION_EXACT_RE.test(text))) return true;
   if (status !== 401 && status !== 403) return false;
   return texts.some((text) => SUSPENDED_SESSION_RE.test(text));
+}
+
+// --- Mid-session branch-assignment loss ----------------------------------
+// Staff except the admin may only work while assigned to a branch. If a
+// signed-in staff account loses its branch, the backend signals it on
+// the next request; the API client then ends the session and the login
+// page shows the backend's plain message (stored in the notice below)
+// instead of a stuck screen or a generic error. Strict like the
+// suspension detector: only 401/403 with a known machine code or
+// second-person wording counts, so an admin acting on ANOTHER user
+// (e.g. a 422 «الموظف غير مرتبط بفرع») is never logged out by it.
+export const BRANCH_NOT_ASSIGNED_EVENT = 'yb:branch-not-assigned';
+export const BRANCH_NOT_ASSIGNED_NOTICE_KEY = 'yb_branch_not_assigned_notice';
+
+export function markBranchNotAssignedNotice(message) {
+  try {
+    sessionStorage.setItem(
+      BRANCH_NOT_ASSIGNED_NOTICE_KEY,
+      typeof message === 'string' && message.trim() ? message.trim() : '1',
+    );
+  } catch { /* storage unavailable */ }
+}
+
+export function consumeBranchNotAssignedNotice() {
+  try {
+    const marked = sessionStorage.getItem(BRANCH_NOT_ASSIGNED_NOTICE_KEY);
+    if (marked) sessionStorage.removeItem(BRANCH_NOT_ASSIGNED_NOTICE_KEY);
+    return marked || null;
+  } catch {
+    return null;
+  }
+}
+
+const BRANCH_NOT_ASSIGNED_SESSION_RE =
+  /your account[^.]*(not assigned to|no branch)|you are not assigned to (a |any )?branch|حسابك غير مرتبط بفرع|لم يعد حسابك مرتبطاً بفرع|تم إلغاء ربط حسابك بفرع/i;
+
+export function isBranchNotAssignedError({ status, code, message, errors } = {}) {
+  if (status !== 401 && status !== 403) return false;
+  const normalizedCode = typeof code === 'string' ? code.trim().toLowerCase() : '';
+  if (BRANCH_NOT_ASSIGNED_CODES.has(normalizedCode)) return true;
+  const texts = [];
+  if (typeof message === 'string' && message.trim()) texts.push(message.trim());
+  if (errors && typeof errors === 'object') {
+    for (const list of Object.values(errors)) {
+      for (const item of Array.isArray(list) ? list : [list]) {
+        if (typeof item === 'string' && item.trim()) texts.push(item.trim());
+      }
+    }
+  }
+  return texts.some((text) => BRANCH_NOT_ASSIGNED_SESSION_RE.test(text));
 }

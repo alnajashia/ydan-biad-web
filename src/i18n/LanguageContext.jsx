@@ -38,7 +38,7 @@ const TRANSLATIONS = {
       schedules: 'العطل وأيام العمل',
       notifications: 'الإشعارات',
       smsGateway: 'رسائل الهاتف النصية',
-      rolePermissions: 'صلاحيات الأدوار',
+      rolePermissions: 'إدارة الصلاحيات',
     },
     common: {
       loading: 'جارٍ التحميل…',
@@ -140,7 +140,7 @@ const TRANSLATIONS = {
       schedules: 'Holidays & Schedules',
       notifications: 'Notifications',
       smsGateway: 'Text Messages',
-      rolePermissions: 'Role Permissions',
+      rolePermissions: 'Manage Permissions',
     },
     common: {
       loading: 'Loading…',

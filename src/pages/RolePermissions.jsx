@@ -5,6 +5,10 @@ import { Empty, ErrorBox, Spinner } from '../components/ui';
 import { useLang } from '../i18n/LanguageContext';
 import { ROLES, label } from '../utils/labels';
 import { catalogOf, roleDefaultsOf } from './UserPermissions';
+import { useAuth } from '../auth/AuthContext';
+import {
+  notifyPermissionsChanged, permissionDescription, permissionLabel,
+} from '../utils/permissions';
 
 /* الصلاحيات الافتراضية لكل دور — صفحة مستقلة قابلة للتعديل.
    ما يُحفظ هنا يسري على كل مستخدم يحمل الدور، ما لم يكن له
@@ -15,7 +19,11 @@ const EDITABLE_ROLES = ['branch_manager', 'employee', 'warehouse_keeper', 'couri
 
 export default function RolePermissions() {
   const { lang, tr } = useLang();
-  const catalogFetch = useFetch(() => permissionsApi.catalog());
+  const { canManagePermissions, permissionsLoading } = useAuth();
+  const catalogFetch = useFetch(
+    () => (canManagePermissions ? permissionsApi.catalog() : Promise.resolve(null)),
+    [canManagePermissions],
+  );
   const catalog = useMemo(() => catalogOf(catalogFetch.data), [catalogFetch.data]);
   const savedDefaults = useMemo(() => roleDefaultsOf(catalogFetch.data), [catalogFetch.data]);
 
@@ -38,7 +46,7 @@ export default function RolePermissions() {
   }, [role, catalogFetch.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const groups = useMemo(() => [...new Set(catalog.map((p) => p.group).filter(Boolean))], [catalog]);
-  const permLabel = (p) => (lang === 'ar' ? (p.label_ar || p.label || p.code) : (p.label_en || p.label || p.label_ar || p.code));
+  const permLabel = (p) => permissionLabel(p, lang);
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -46,7 +54,7 @@ export default function RolePermissions() {
       if (groupFilter && p.group !== groupFilter) return false;
       if (statusFilter === 'granted' && !granted?.has(p.code)) return false;
       if (statusFilter === 'denied' && granted?.has(p.code)) return false;
-      if (q && !permLabel(p).toLowerCase().includes(q) && !(p.group || '').toLowerCase().includes(q)) return false;
+      if (q && !permLabel(p).toLowerCase().includes(q) && !permissionDescription(p, lang).toLowerCase().includes(q) && !(p.group || '').toLowerCase().includes(q)) return false;
       return true;
     });
   }, [catalog, search, groupFilter, statusFilter, granted, lang]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -85,10 +93,11 @@ export default function RolePermissions() {
   };
 
   const save = async () => {
-    if (busy || !granted) return;
+    if (busy || !granted || !canManagePermissions) return;
     setBusy(true); setError(null); setNotice(null);
     try {
       await permissionsApi.saveForRole(role, [...granted]);
+      notifyPermissionsChanged();
       setNotice(tr(
         `تم حفظ الصلاحيات الافتراضية لدور «${label(ROLES, role, lang)}»`,
         `Saved default permissions for "${label(ROLES, role, lang)}"`,
@@ -100,6 +109,20 @@ export default function RolePermissions() {
       setBusy(false);
     }
   };
+
+  if (!canManagePermissions && !permissionsLoading) {
+    return (
+      <div>
+        <h1 className="page-title">{tr('إدارة الصلاحيات', 'Manage Permissions')}</h1>
+        <div className="alert error">
+          {tr(
+            'هذه الصفحة خاصة بمدير النظام أو بمن لديه صلاحية «إدارة الصلاحيات». تواصل مع مدير النظام إذا كنت تحتاج هذه الصلاحية.',
+            'This page is for the system admin or holders of the "Manage Permissions" permission. Ask the system admin if you need it.',
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -206,7 +229,12 @@ export default function RolePermissions() {
                       const on = granted.has(p.code);
                       return (
                         <tr key={p.code}>
-                          <td className="perm-name">{permLabel(p)}</td>
+                          <td className="perm-name">
+                            {permLabel(p)}
+                            {permissionDescription(p, lang) && (
+                              <div className="muted" style={{ fontSize: 12, fontWeight: 400 }}>{permissionDescription(p, lang)}</div>
+                            )}
+                          </td>
                           <td data-label={tr('الحالة الافتراضية', 'Default')}>
                             <span className={`badge ${on ? 'green' : 'red'}`}>{on ? tr('ممنوحة', 'Granted') : tr('ممنوعة', 'Denied')}</span>
                           </td>

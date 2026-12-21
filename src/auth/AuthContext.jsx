@@ -1,7 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { authApi } from '../api/endpoints';
+import { authApi, permissionsApi } from '../api/endpoints';
 import { tokenStore } from '../api/client';
-import { ACCOUNT_SUSPENDED_EVENT } from '../utils/apiErrors';
+import {
+  ACCOUNT_SUSPENDED_EVENT, API_ERROR_MESSAGES, BRANCH_NOT_ASSIGNED_EVENT,
+  currentUiLang, markBranchNotAssignedNotice,
+} from '../utils/apiErrors';
+import {
+  PERMISSIONS_CHANGED_EVENT, canManagePermissions, effectivePermissionCodes,
+} from '../utils/permissions';
 
 const AuthContext = createContext(null);
 
@@ -43,20 +49,84 @@ const ROLE_REFUSAL_EN = {
   driver: 'Driver accounts use the driver mobile app, not this console.',
 };
 
+// Explicit branch-assignment flags a backend payload may carry. Only
+// an explicit false is acted on client-side — the absence of a branch
+// field proves nothing (the branch lives on the employee record), so
+// the backend's own login rejection stays the authority.
+function branchAssignmentRefused(account) {
+  return account?.branch_assigned === false || account?.has_branch === false;
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     const stored = tokenStore.user;
     return stored && STAFF_ROLES.includes(stored.role) ? stored : null;
   });
+  // Own effective permissions (GET /me/permissions) — drives whether
+  // «إدارة الصلاحيات» entry points exist for a non-admin. The admin
+  // bypasses every permission, so no fetch is needed for them.
+  const [myPermissions, setMyPermissions] = useState(() => new Set());
+  const [permissionsLoading, setPermissionsLoading] = useState(
+    () => Boolean(tokenStore.user && tokenStore.user.role !== 'admin'),
+  );
+  const myPermissionsFetchedAtRef = useRef(0);
+
+  const refreshMyPermissions = useCallback(async (account) => {
+    const who = account || tokenStore.user;
+    if (!who || who.role === 'admin') {
+      setMyPermissions(new Set());
+      setPermissionsLoading(false);
+      return new Set();
+    }
+    setPermissionsLoading(true);
+    try {
+      const res = await permissionsApi.mine();
+      const codes = effectivePermissionCodes(res);
+      myPermissionsFetchedAtRef.current = Date.now();
+      setMyPermissions(codes);
+      return codes;
+    } catch {
+      // Older backend / endpoint unavailable: no entry points beyond
+      // the admin's, and the server still enforces every endpoint.
+      setMyPermissions(new Set());
+      return new Set();
+    } finally {
+      setPermissionsLoading(false);
+    }
+  }, []);
 
   // The API client clears stored tokens and redirects to #/login when a
   // mid-session request reports the account suspended; drop the in-memory
   // user too, or the shell would bounce #/login straight back home.
   useEffect(() => {
-    const onSuspended = () => setUser(null);
-    window.addEventListener(ACCOUNT_SUSPENDED_EVENT, onSuspended);
-    return () => window.removeEventListener(ACCOUNT_SUSPENDED_EVENT, onSuspended);
+    const onSessionEnded = () => { setUser(null); setMyPermissions(new Set()); };
+    window.addEventListener(ACCOUNT_SUSPENDED_EVENT, onSessionEnded);
+    window.addEventListener(BRANCH_NOT_ASSIGNED_EVENT, onSessionEnded);
+    return () => {
+      window.removeEventListener(ACCOUNT_SUSPENDED_EVENT, onSessionEnded);
+      window.removeEventListener(BRANCH_NOT_ASSIGNED_EVENT, onSessionEnded);
+    };
   }, []);
+
+  // Load own permissions when a non-admin session appears, refresh
+  // them after any permission save, and re-check on window focus
+  // (throttled) so a fresh grant shows its entry point promptly.
+  useEffect(() => {
+    if (!user) { setPermissionsLoading(false); return undefined; }
+    refreshMyPermissions(user);
+    const onChanged = () => refreshMyPermissions(user);
+    const onFocus = () => {
+      if (Date.now() - myPermissionsFetchedAtRef.current < 30000) return;
+      refreshMyPermissions(user);
+    };
+    window.addEventListener(PERMISSIONS_CHANGED_EVENT, onChanged);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener(PERMISSIONS_CHANGED_EVENT, onChanged);
+      window.removeEventListener('focus', onFocus);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, user?.role]);
 
   // Confirm the stored session against the server on load so routing
   // follows the account's current role, not a stale local copy.
@@ -73,6 +143,13 @@ export function AuthProvider({ children }) {
           window.location.hash = '#/login';
           return;
         }
+        if (fresh.role !== 'admin' && branchAssignmentRefused(fresh)) {
+          tokenStore.clear();
+          markBranchNotAssignedNotice(API_ERROR_MESSAGES[currentUiLang()].branchNotAssigned);
+          setUser(null);
+          window.location.hash = '#/login';
+          return;
+        }
         tokenStore.save({ user: fresh });
         setUser(fresh);
       })
@@ -83,9 +160,21 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = useCallback(async (phone, password) => {
-    const data = await authApi.login(phone, password);
+    let data;
+    try {
+      data = await authApi.login(phone, password);
+    } catch (err) {
+      // Rejected login (wrong credentials, suspended, or staff with
+      // no branch assigned): no token is stored and no partial
+      // session survives — clear any stale stored session too. The
+      // backend's message itself is presented by the login page.
+      tokenStore.clear();
+      setUser(null);
+      throw err;
+    }
     if (!STAFF_ROLES.includes(data.user?.role)) {
       // Do not persist tokens for roles this console is not built for.
+      tokenStore.clear();
       const err = new Error(
         ROLE_REFUSAL[data.user?.role] ||
           'هذا الحساب غير مصرّح له باستخدام لوحة التحكم.',
@@ -94,6 +183,14 @@ export function AuthProvider({ children }) {
         ROLE_REFUSAL_EN[data.user?.role] ||
         'This account is not authorized to use this console.';
       err.code = 'ROLE_NOT_ALLOWED';
+      throw err;
+    }
+    if (data.user.role !== 'admin' && branchAssignmentRefused(data.user)) {
+      tokenStore.clear();
+      setUser(null);
+      const err = new Error(API_ERROR_MESSAGES.ar.branchNotAssigned);
+      err.messageEn = API_ERROR_MESSAGES.en.branchNotAssigned;
+      err.code = 'branch_not_assigned';
       throw err;
     }
     tokenStore.save(data);
@@ -110,6 +207,7 @@ export function AuthProvider({ children }) {
     try { await authApi.logout(); } catch { /* session may already be gone */ }
     tokenStore.clear();
     setUser(null);
+    setMyPermissions(new Set());
     window.location.hash = '#/login';
     loggingOutRef.current = false;
     setLoggingOut(false);
@@ -131,6 +229,10 @@ export function AuthProvider({ children }) {
         logout,
         loggingOut,
         refreshUser,
+        myPermissions,
+        permissionsLoading,
+        refreshMyPermissions,
+        canManagePermissions: canManagePermissions(user, myPermissions),
         isAdmin: user?.role === 'admin',
         isBranchManager: user?.role === 'branch_manager',
         isEmployee: user?.role === 'employee',

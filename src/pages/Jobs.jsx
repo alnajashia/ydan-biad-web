@@ -5,9 +5,11 @@ import { Empty, ErrorBox, Field, Modal, Spinner } from '../components/ui';
 import { useLang } from '../i18n/LanguageContext';
 import { JobPermissionsModal } from './UserPermissions';
 import { filled } from '../utils/formState';
+import { useAuth } from '../auth/AuthContext';
 
 export default function Jobs() {
   const { tr } = useLang();
+  const { canManagePermissions } = useAuth();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [permissionsJob, setPermissionsJob] = useState(null);
@@ -71,9 +73,11 @@ export default function Jobs() {
                         <button className="btn small" onClick={() => { setEditing(job); setShowForm(true); }}>
                           {tr('تعديل الاسم', 'Rename')}
                         </button>
-                        <button className="btn small" onClick={() => setPermissionsJob(job)}>
-                          {tr('الصلاحيات', 'Permissions')}
-                        </button>
+                        {canManagePermissions && (
+                          <button className="btn small" onClick={() => setPermissionsJob(job)}>
+                            {tr('الصلاحيات', 'Permissions')}
+                          </button>
+                        )}
                         <button className="btn small danger" disabled={!!busyId} onClick={() => remove(job)}>
                           {busyId === job.id ? tr('جارٍ الحذف…', 'Deleting…') : tr('حذف', 'Delete')}
                         </button>

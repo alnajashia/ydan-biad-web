@@ -25,6 +25,7 @@ const TRANSLATIONS = {
       holidays: 'العطل', workingDays: 'أيام العمل', branch: 'ملف الفرع',
       notifications: 'الإشعارات', console: 'بحث الشحنات', receive: 'استلام شحنة',
       driverReceipt: 'استلام شحنات من السائق', transfer: 'تحويل للمخزن', create: 'إنشاء شحنة في الفرع',
+      rolePermissions: 'إدارة الصلاحيات',
     },
     common: {
       loading: 'جارٍ التحميل…', unexpectedError: 'حدث خطأ غير متوقع', retry: 'إعادة المحاولة',
@@ -58,6 +59,7 @@ const TRANSLATIONS = {
       holidays: 'Holidays', workingDays: 'Working Days', branch: 'Branch Profile',
       notifications: 'Notifications', console: 'Search Shipments', receive: 'Receive Shipment',
       driverReceipt: 'Receive from Driver', transfer: 'Transfer to Warehouse', create: 'Create Branch Shipment',
+      rolePermissions: 'Manage Permissions',
     },
     common: {
       loading: 'Loading…', unexpectedError: 'An unexpected error occurred', retry: 'Retry',

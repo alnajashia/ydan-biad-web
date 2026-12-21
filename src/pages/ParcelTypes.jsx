@@ -130,7 +130,21 @@ export default function ParcelTypes() {
       <RequestsSection
         onNotice={setNotice}
         onError={setActionError}
-        onApproved={() => types.reload()}
+        onApproved={(req) => {
+          // Immediate UI: the approved name joins the catalog above
+          // at once; the reload right after reconciles with the
+          // server (real id/code) and the mutation already cleared
+          // every cached reference list in the console.
+          types.setData((prev) => {
+            const items = prev?.data || [];
+            if (!req || items.some((t) => t.name_ar === req.requested_name)) return prev;
+            return {
+              ...(prev || {}),
+              data: [...items, { id: `approved-${req.id}`, name_ar: req.requested_name, name_en: null, code: null }],
+            };
+          });
+          types.reload().catch(() => {});
+        }}
       />
 
       {form !== null && (
@@ -236,8 +250,13 @@ function RequestsSection({ onNotice, onError, onApproved }) {
       onNotice(approve
         ? tr(`تم اعتماد «${req.requested_name}» وإضافته إلى قائمة أنواع الطرود`, `"${req.requested_name}" approved and added to the parcel types list`)
         : tr(`تم رفض طلب «${req.requested_name}»`, `Request "${req.requested_name}" rejected`));
-      list.reload();
-      if (approve) onApproved();
+      // Immediate UI: the request row shows its new status now; the
+      // reload reconciles counts/order with the server.
+      list.setData((prev) => (prev?.data
+        ? { ...prev, data: prev.data.map((r) => (r.id === req.id ? { ...r, status: approve ? 'approved' : 'rejected' } : r)) }
+        : prev));
+      list.reload().catch(() => {});
+      if (approve) onApproved(req);
     } catch (err) {
       onError(err);
     } finally {

@@ -94,19 +94,27 @@ function AdminShell({ fullRoute }) {
   );
 }
 
+const PERMISSIONS_ROUTE = '/admin/role-permissions';
+
 function Shell() {
-  const { user } = useAuth();
+  const { user, canManagePermissions, permissionsLoading } = useAuth();
+  const { tr } = useLang();
   const route = useHashRoute();
   const section = user ? sectionForRole(user.role) : null;
+  // «إدارة الصلاحيات»: the role-permissions page is reachable by the
+  // admin and by any staff member granted permissions.manage, even
+  // though the rest of the admin section stays admin-only.
+  const isPermissionsRoute = route === PERMISSIONS_ROUTE;
 
   useEffect(() => {
     if (!user) {
       if (route !== '/login') window.location.hash = '#/login';
       return;
     }
+    if (isPermissionsRoute) return; // gated below with a plain message
     const inSection = section && (route === section || route.startsWith(`${section}/`));
     if (!inSection) window.location.hash = homeRouteForRole(user.role);
-  }, [user, route, section]);
+  }, [user, route, section, isPermissionsRoute]);
 
   if (!user) {
     return (
@@ -114,6 +122,29 @@ function Shell() {
         <Login />
       </Suspense>
     );
+  }
+  if (isPermissionsRoute) {
+    if (permissionsLoading && !canManagePermissions) return <PageFallback />;
+    if (!canManagePermissions) {
+      return (
+        <div className="login-wrap">
+          <div className="login-card">
+            <div className="fy-card">
+              <div className="alert error">
+                {tr(
+                  'هذه الصفحة خاصة بمدير النظام أو بمن لديه صلاحية «إدارة الصلاحيات». تواصل مع مدير النظام إذا كنت تحتاج هذه الصلاحية.',
+                  'This page is for the system admin or holders of the "Manage Permissions" permission. Ask the system admin if you need it.',
+                )}
+              </div>
+              <a href={homeRouteForRole(user.role)} className="btn primary w-100 py-2">
+                {tr('العودة إلى الصفحة الرئيسية', 'Back to home')}
+              </a>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return <AdminShell fullRoute={route} />;
   }
   if (!section || !(route === section || route.startsWith(`${section}/`))) return null;
 
