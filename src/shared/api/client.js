@@ -9,14 +9,16 @@
 //   Arabic UI never receives raw English errors; backend Arabic is kept
 //   as-is and known English errors are mapped to Arabic.
 import {
-  ACCOUNT_SUSPENDED_EVENT, API_ERROR_MESSAGES, currentUiLang,
-  isAccountSuspendedError, localizeApiMessage, localizeFieldErrors,
-  markAccountSuspendedNotice, parseRetryAfterSeconds, retryAfterSecondsOf,
+  ACCOUNT_SUSPENDED_EVENT, API_ERROR_MESSAGES, BRANCH_NOT_ASSIGNED_EVENT,
+  currentUiLang, isAccountSuspendedError, isBranchNotAssignedError,
+  localizeApiMessage, localizeFieldErrors, markAccountSuspendedNotice,
+  markBranchNotAssignedNotice, parseRetryAfterSeconds, retryAfterSecondsOf,
 } from '../../utils/apiErrors';
 
 import {
-  clearApiCache, getCachedResponse, getInFlightGet,
-  setCachedResponse, setInFlightGet, ttlForGetPath,
+  clearApiCache, getCacheEntry, getCachedResponse, getInFlightGet,
+  invalidateReferenceCache, setCachedResponse, setInFlightGet,
+  touchCachedResponse, ttlForGetPath,
 } from '../../utils/httpCache';
 
 const BASE = (import.meta.env.VITE_API_BASE_URL || 'https://ydanbiad-gdlziw.cranl.net/api').replace(/\/$/, '');
@@ -99,9 +101,42 @@ function handleAccountSuspended() {
   if (window.location.hash !== '#/login') window.location.hash = '#/login';
 }
 
-async function rawRequest(path, { method = 'GET', body, form, auth = true, idempotencyKey } = {}) {
+// Mid-session branch-assignment loss (staff except admin): same
+// session teardown as suspension, but the login page shows the
+// backend's own plain message («حسابك غير مرتبط بفرع…») exactly.
+function handleBranchNotAssigned(message) {
+  if (suspendedSessionHandled) return;
+  suspendedSessionHandled = true;
+  tokenStore.clear();
+  markBranchNotAssignedNotice(message);
+  window.dispatchEvent(new CustomEvent(BRANCH_NOT_ASSIGNED_EVENT));
+  if (window.location.hash !== '#/login') window.location.hash = '#/login';
+}
+
+// Reference-data version the backend may stamp on a response body
+// (version / etag / reference_version, top level or under data/meta).
+function versionOfBody(json) {
+  if (!json || typeof json !== 'object') return null;
+  for (const holder of [json, json.data, json.meta]) {
+    if (!holder || typeof holder !== 'object' || Array.isArray(holder)) continue;
+    for (const key of ['etag', 'reference_version', 'version']) {
+      const value = holder[key];
+      if (typeof value === 'string' && value) return value;
+      if (typeof value === 'number') return String(value);
+    }
+  }
+  return null;
+}
+
+async function rawRequest(path, options = {}) {
+  const { data } = await rawRequestWithMeta(path, options);
+  return data;
+}
+
+async function rawRequestWithMeta(path, { method = 'GET', body, form, auth = true, idempotencyKey, ifNoneMatch } = {}) {
   const headers = { Accept: 'application/json' };
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
+  if (ifNoneMatch) headers['If-None-Match'] = ifNoneMatch;
   if (auth && tokenStore.access) headers.Authorization = `Bearer ${tokenStore.access}`;
   let payload;
   if (form) {
@@ -117,6 +152,9 @@ async function rawRequest(path, { method = 'GET', body, form, auth = true, idemp
     const lang = currentUiLang();
     throw new ApiError(0, API_ERROR_MESSAGES[lang].network, null, null, 'network_error');
   }
+  const etag = res.headers?.get?.('ETag') || null;
+  // ETag/version revalidation: the cached body is still current.
+  if (res.status === 304) return { data: null, etag, version: null, notModified: true };
   const text = await res.text();
   let json = null;
   try { json = text ? JSON.parse(text) : null; } catch { /* non-JSON body */ }
@@ -141,6 +179,20 @@ async function rawRequest(path, { method = 'GET', body, form, auth = true, idemp
     const hasSession = Boolean(tokenStore.access || tokenStore.refresh || tokenStore.user);
     if (
       path !== '/login' && hasSession &&
+      isBranchNotAssignedError({
+        status: res.status, code, message: json?.message, errors: json?.errors,
+      })
+    ) {
+      // `message` here is already localized with the backend's Arabic
+      // branch-assignment wording preserved exactly.
+      handleBranchNotAssigned(message);
+      throw new ApiError(
+        res.status, message, null, json,
+        code || 'branch_not_assigned',
+      );
+    }
+    if (
+      path !== '/login' && hasSession &&
       isAccountSuspendedError({
         status: res.status, code, message: json?.message, errors: json?.errors,
       })
@@ -157,7 +209,7 @@ async function rawRequest(path, { method = 'GET', body, form, auth = true, idemp
       retryAfterSeconds,
     );
   }
-  return json;
+  return { data: json, etag, version: versionOfBody(json), notModified: false };
 }
 
 async function doRefresh() {
@@ -275,10 +327,18 @@ export function api(path, options = {}) {
     const pending = getInFlightGet(getKey);
     if (pending) return pending;
 
-    const getPromise = apiOnce(path, options).then((data) => {
-      setCachedResponse(getKey, data, ttlForGetPath(path));
-      return data;
-    });
+    // Stale entry with an ETag/version: revalidate conditionally; a
+    // 304 refreshes the stored body instead of downloading it again.
+    const stale = getCacheEntry(getKey);
+    const validator = stale?.etag || (stale?.version ? `"${stale.version}"` : null);
+    const getPromise = apiOnceWithMeta(path, validator ? { ...options, ifNoneMatch: validator } : options)
+      .then(({ data, etag, version, notModified }) => {
+        if (notModified && stale) {
+          return touchCachedResponse(getKey, ttlForGetPath(path)) ?? stale.value;
+        }
+        setCachedResponse(getKey, data, ttlForGetPath(path), { etag, version, path });
+        return data;
+      });
     setInFlightGet(getKey, getPromise);
     return getPromise;
   }
@@ -298,7 +358,10 @@ export function api(path, options = {}) {
   }
   const promise = apiOnce(path, effective);
   if (method !== 'GET' && method !== 'HEAD' && !path.startsWith('/uploads/presign')) {
-    promise.then(() => { clearApiCache(); }, () => {});
+    // Any save invalidates cached lists at once — reference data
+    // (branches, prices, parcel types) included — so the next read
+    // anywhere in the console is fresh from the server.
+    promise.then(() => { invalidateReferenceCache(); clearApiCache(); }, () => {});
   }
   if (submissionId) {
     // Success ends the submission: the next identical form is a new
@@ -320,9 +383,9 @@ export function api(path, options = {}) {
   return promise;
 }
 
-async function apiOnce(path, options = {}) {
+async function apiOnceWithMeta(path, options = {}) {
   try {
-    return await rawRequest(path, options);
+    return await rawRequestWithMeta(path, options);
   } catch (err) {
     if (err instanceof ApiError && err.status === 401 && tokenStore.refresh && !options._retried) {
       try {
@@ -332,10 +395,15 @@ async function apiOnce(path, options = {}) {
         if (window.location.hash !== '#/login') window.location.hash = '#/login';
         throw err;
       }
-      return rawRequest(path, { ...options, _retried: true });
+      return rawRequestWithMeta(path, { ...options, _retried: true });
     }
     throw err;
   }
+}
+
+async function apiOnce(path, options = {}) {
+  const { data } = await apiOnceWithMeta(path, options);
+  return data;
 }
 
 export function qs(params = {}) {
@@ -355,4 +423,4 @@ export function imageUrl(path) {
   return `${origin}/storage/${path.replace(/^\//, '')}`;
 }
 
-export { BASE as API_BASE, clearApiCache };
+export { BASE as API_BASE, clearApiCache, invalidateReferenceCache };

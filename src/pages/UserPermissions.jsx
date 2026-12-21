@@ -4,6 +4,11 @@ import { permissionsApi } from '../api/endpoints';
 import { Empty, ErrorBox, Modal, Spinner } from '../components/ui';
 import { useLang } from '../i18n/LanguageContext';
 import { ROLES, label } from '../utils/labels';
+import { useAuth } from '../auth/AuthContext';
+import {
+  ensurePermissionsManageEntry, notifyPermissionsChanged,
+  permissionDescription, permissionLabel,
+} from '../utils/permissions';
 
 /* Permissions UI (approved 2026-12-16): role defaults + per-employee
    overrides. Each permission is three-state per employee:
@@ -18,9 +23,12 @@ function unwrap(res) {
 }
 
 export function catalogOf(res) {
+  if (!res) return [];
   const r = unwrap(res);
   const list = r.permissions || r.catalog || (Array.isArray(res?.data) ? res.data : []);
-  return Array.isArray(list) ? list : [];
+  // «إدارة الصلاحيات» is always present and plainly labelled, even
+  // before the backend catalog serves it (see utils/permissions).
+  return ensurePermissionsManageEntry(Array.isArray(list) ? list : []);
 }
 
 export function roleDefaultsOf(res) {
@@ -55,7 +63,7 @@ function groupCatalog(catalog, tr) {
   return [...groups.entries()];
 }
 
-const permLabel = (p, lang) => (lang === 'ar' ? (p.label_ar || p.label || p.code) : (p.label_en || p.label || p.label_ar || p.code));
+const permLabel = permissionLabel;
 
 /* ---------------- Permissions modal (employee / job) ---------------- */
 /* Three-state per permission: افتراضي (null) / منح (true) / منع (false).
@@ -65,8 +73,17 @@ const permLabel = (p, lang) => (lang === 'ar' ? (p.label_ar || p.label || p.code
    an effective map). */
 export function PermissionsModal({ title, subtitle, fetchOverrides, saveOverrides, defaultSet, defaultLabel, onClose, onDone, doneMessage }) {
   const { lang, tr } = useLang();
-  const catalogFetch = useFetch(() => permissionsApi.catalog());
-  const overridesFetch = useFetch(fetchOverrides);
+  const { canManagePermissions } = useAuth();
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState(''); // '' | 'grant' | 'deny' | 'default'
+  const catalogFetch = useFetch(
+    () => (canManagePermissions ? permissionsApi.catalog() : Promise.resolve(null)),
+    [canManagePermissions],
+  );
+  const overridesFetch = useFetch(
+    () => (canManagePermissions ? fetchOverrides() : Promise.resolve(null)),
+    [canManagePermissions],
+  );
   const [state, setState] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -108,11 +125,33 @@ export function PermissionsModal({ title, subtitle, fetchOverrides, saveOverride
   };
   const allGranted = state && catalog.length > 0 && catalog.every((p) => state[p.code] === true);
 
+  const visibleCatalog = useMemo(() => {
+    if (!state) return catalog;
+    const q = search.trim().toLowerCase();
+    return catalog.filter((p) => {
+      if (statusFilter === 'grant' && state[p.code] !== true) return false;
+      if (statusFilter === 'deny' && state[p.code] !== false) return false;
+      if (statusFilter === 'default' && state[p.code] !== null) return false;
+      if (!q) return true;
+      return [permLabel(p, lang), permissionDescription(p, lang), p.group || '']
+        .some((v) => String(v).toLowerCase().includes(q));
+    });
+  }, [catalog, search, statusFilter, state, lang]);
+  const filtering = Boolean(search || statusFilter);
+
   const save = async () => {
-    if (busy) return;
+    if (busy || !canManagePermissions) return;
     setBusy(true); setError(null);
     try {
-      await saveOverrides(state);
+      // A synthetic «إدارة الصلاحيات» entry still at its default is
+      // omitted so an older backend never rejects this save over a
+      // code it does not serve yet; an explicit grant/deny is sent.
+      const payload = { ...state };
+      catalog.forEach((p) => {
+        if (p._synthetic && payload[p.code] === null) delete payload[p.code];
+      });
+      await saveOverrides(payload);
+      notifyPermissionsChanged();
       onDone(doneMessage);
     } catch (err) {
       setError(err);
@@ -124,6 +163,22 @@ export function PermissionsModal({ title, subtitle, fetchOverrides, saveOverride
   const loading = catalogFetch.loading || overridesFetch.loading;
   const loadError = catalogFetch.error || overridesFetch.error;
 
+  if (!canManagePermissions) {
+    return (
+      <Modal title={title} onClose={onClose} wide>
+        <div className="alert error">
+          {tr(
+            'هذه الصفحة خاصة بمدير النظام أو بمن لديه صلاحية «إدارة الصلاحيات». تواصل مع مدير النظام إذا كنت تحتاج هذه الصلاحية.',
+            'This page is for the system admin or holders of the "Manage Permissions" permission. Ask the system admin if you need it.',
+          )}
+        </div>
+        <div className="btn-row" style={{ marginTop: 8 }}>
+          <button type="button" className="btn" onClick={onClose}>{tr('إغلاق', 'Close')}</button>
+        </div>
+      </Modal>
+    );
+  }
+
   return (
     <Modal title={title} onClose={onClose} wide>
       <div className="page-sub">{subtitle}</div>
@@ -132,6 +187,34 @@ export function PermissionsModal({ title, subtitle, fetchOverrides, saveOverride
       <ErrorBox error={error} />
       {!loading && !loadError && catalog.length === 0 && (
         <Empty text={tr('لا توجد صلاحيات معرفة بعد', 'No permissions defined yet')} />
+      )}
+      {!loading && state && catalog.length > 0 && (
+        <div className="toolbar ui-list-toolbar" style={{ marginTop: 8 }}>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={tr('ابحث عن صلاحية…', 'Search permissions…')}
+            aria-label={tr('ابحث عن صلاحية', 'Search permissions')}
+          />
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label={tr('الحالة', 'Status')}>
+            <option value="">{tr('كل الحالات', 'All states')}</option>
+            <option value="grant">{tr('منح صريح', 'Explicit grant')}</option>
+            <option value="deny">{tr('منع صريح', 'Explicit deny')}</option>
+            <option value="default">{tr('افتراضي', 'Default')}</option>
+          </select>
+          <span className="muted">
+            {tr(`النتائج: ${visibleCatalog.length} من ${catalog.length} صلاحية`, `Results: ${visibleCatalog.length} of ${catalog.length} permissions`)}
+          </span>
+          {filtering && (
+            <button type="button" className="btn small" onClick={() => { setSearch(''); setStatusFilter(''); }}>
+              {tr('مسح البحث والفلترة', 'Clear search & filters')}
+            </button>
+          )}
+        </div>
+      )}
+      {!loading && state && catalog.length > 0 && visibleCatalog.length === 0 && (
+        <Empty text={tr('لا توجد صلاحيات مطابقة للبحث أو الفلترة', 'No permissions match the search or filters')} />
       )}
       {!loading && state && catalog.length > 0 && (
         <div className="btn-row" style={{ marginTop: 8 }}>
@@ -145,7 +228,7 @@ export function PermissionsModal({ title, subtitle, fetchOverrides, saveOverride
           </button>
         </div>
       )}
-      {!loading && state && groupCatalog(catalog, tr).map(([group, perms]) => (
+      {!loading && state && groupCatalog(visibleCatalog, tr).map(([group, perms]) => (
         <div key={group} style={{ marginBottom: 16 }}>
           <div className="btn-row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
             <h4 className="mt-3 mb-2 fs-6 fw-bold">{group}</h4>
@@ -173,7 +256,12 @@ export function PermissionsModal({ title, subtitle, fetchOverrides, saveOverride
                   const eff = effective(p.code);
                   return (
                   <tr key={p.code}>
-                    <td className="perm-name">{permLabel(p, lang)}</td>
+                    <td className="perm-name">
+                      {permLabel(p, lang)}
+                      {permissionDescription(p, lang) && (
+                        <div className="muted" style={{ fontSize: 12, fontWeight: 400 }}>{permissionDescription(p, lang)}</div>
+                      )}
+                    </td>
                     <td data-label={defaultLabel}>{defaultSet ? (defaultSet.has(p.code) ? tr('ممنوحة', 'Granted') : tr('ممنوعة', 'Denied')) : tr('حسب الدور', 'By Role')}</td>
                     <td data-label={tr('الحالة الفعلية', 'Effective')}>
                       {eff === null
@@ -214,7 +302,11 @@ export function PermissionsModal({ title, subtitle, fetchOverrides, saveOverride
 
 export function UserPermissionsModal({ user, onClose, onDone }) {
   const { lang, tr } = useLang();
-  const catalogFetch = useFetch(() => permissionsApi.catalog());
+  const { canManagePermissions } = useAuth();
+  const catalogFetch = useFetch(
+    () => (canManagePermissions ? permissionsApi.catalog() : Promise.resolve(null)),
+    [canManagePermissions],
+  );
   const defaults = useMemo(() => roleDefaultsOf(catalogFetch.data), [catalogFetch.data]);
   return (
     <PermissionsModal
