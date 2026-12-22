@@ -225,7 +225,6 @@ function TripEditModal({ trip, onClose, onDone }) {
         </Field>
         <div className="btn-row">
           <button className="btn primary" disabled={busy || !dirty}>{busy ? 'جارٍ الحفظ…' : 'حفظ'}</button>
-          {dirty && <span className="badge">تعديلات غير محفوظة</span>}
           <button type="button" className="btn" onClick={onClose}>إلغاء</button>
         </div>
       </form>

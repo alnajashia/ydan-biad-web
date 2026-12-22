@@ -746,7 +746,6 @@ export function EditUserModal({ user, cities, onClose, onDone }) {
               {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ التعديلات', 'Save Changes')}
             </button>
           )}
-          {!blocked && dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
         </div>
       </form>

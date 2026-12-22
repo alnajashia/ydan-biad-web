@@ -172,7 +172,7 @@ export default function Employees() {
                       <td>{emp.employee_number || '—'}</td>
                       <td>{u ? <span className={`badge ${statusBadgeClass(u.status)}`}>{label(USER_STATUSES, u.status, lang)}</span> : '—'}</td>
                       <td>
-                        <div className="btn-row">
+                        <div className="btn-row emp-actions">
                           {!blocked && u && <button className="btn small" onClick={() => setDetailUser(u)}>{tr('تفاصيل', 'Details')}</button>}
                           {!blocked && hasPermission('employees.edit') && (
                             <button className="btn small" onClick={() => { setEditing(emp); setShowForm(true); }}>
@@ -569,7 +569,6 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
           </button>
           )}
           <button type="button" className="btn" onClick={onClose} disabled={busy}>{tr('إلغاء', 'Cancel')}</button>
-          {!blocked && isEdit && dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           {!isEdit && !busy && !canSave && (
             <span className="hint">
               {mode === 'existing'

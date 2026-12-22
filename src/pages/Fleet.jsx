@@ -263,7 +263,6 @@ function VehicleForm({ vehicle, drivers, onClose, onDone }) {
           <button className="btn primary" disabled={busy || !canSave}>
             {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ', 'Save')}
           </button>
-          {vehicle && dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
         </div>
       </form>

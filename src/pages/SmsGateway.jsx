@@ -177,7 +177,6 @@ function DeviceFormModal({ device, onClose, onDone }) {
             {saving ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ', 'Save')}
           </button>
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
-          {isEdit && dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
         </div>
       </form>
     </Modal>

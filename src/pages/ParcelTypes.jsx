@@ -219,7 +219,6 @@ function ParcelTypeForm({ type, onClose, onDone }) {
         </Field>
         <div className="btn-row">
           <button className="btn primary" disabled={busy || !canSave}>{busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ', 'Save')}</button>
-          {type && dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
         </div>
       </form>
