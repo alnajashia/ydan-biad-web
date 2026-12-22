@@ -6,8 +6,7 @@ import { useFetch, pageOf } from '../hooks/useFetch';
 import { employeesApi, fetchAllDistricts, jobsApi, locationsApi, usersApi } from '../api/endpoints';
 import { UserPermissionsModal } from './UserPermissions';
 import {
-  EditUserModal, ProtectedAction, ProtectedBadge, ProtectionSwitch,
-  UserDetailModal, protectedMessage,
+  EditUserModal, ProtectedBadge, ProtectionSwitch, UserDetailModal,
 } from './Users';
 import { isProtectedFromViewer, isProtectedUser } from '../utils/permissions';
 import { protectionRefusalMessage } from '../utils/apiErrors';
@@ -174,41 +173,29 @@ export default function Employees() {
                       <td>{u ? <span className={`badge ${statusBadgeClass(u.status)}`}>{label(USER_STATUSES, u.status, lang)}</span> : '—'}</td>
                       <td>
                         <div className="btn-row">
-                          {u && <button className="btn small" onClick={() => setDetailUser(u)}>{tr('تفاصيل', 'Details')}</button>}
-                          {hasPermission('employees.edit') && (
-                            <ProtectedAction blocked={blocked}>
-                              <button className="btn small" disabled={blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => { setEditing(emp); setShowForm(true); }}>
-                                {tr('تعديل ملف الموظف', 'Edit Profile')}
-                              </button>
-                            </ProtectedAction>
+                          {!blocked && u && <button className="btn small" onClick={() => setDetailUser(u)}>{tr('تفاصيل', 'Details')}</button>}
+                          {!blocked && hasPermission('employees.edit') && (
+                            <button className="btn small" onClick={() => { setEditing(emp); setShowForm(true); }}>
+                              {tr('تعديل ملف الموظف', 'Edit Profile')}
+                            </button>
                           )}
-                          {u && canEditUsers && (
-                            <ProtectedAction blocked={blocked}>
-                              <button className="btn small" disabled={blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => setEditUser(u)}>{tr('تعديل الحساب', 'Edit Account')}</button>
-                            </ProtectedAction>
+                          {!blocked && u && canEditUsers && (
+                            <button className="btn small" onClick={() => setEditUser(u)}>{tr('تعديل الحساب', 'Edit Account')}</button>
                           )}
-                          {u && canManagePermissions && (
-                            <ProtectedAction blocked={blocked}>
-                              <button className="btn small" disabled={blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => setPermUser(u)}>{tr('الصلاحيات', 'Permissions')}</button>
-                            </ProtectedAction>
+                          {!blocked && u && canManagePermissions && (
+                            <button className="btn small" onClick={() => setPermUser(u)}>{tr('الصلاحيات', 'Permissions')}</button>
                           )}
-                          {u && canActivateUsers && (u.status !== 'active'
+                          {!blocked && u && canActivateUsers && (u.status !== 'active'
                             ? (
-                              <ProtectedAction blocked={blocked}>
-                                <button className="btn small teal" disabled={!!busyKey || blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => act(`activate-${u.id}`, () => usersApi.activate(u.id), tr(`تم تفعيل حساب ${u.full_name}`, `Activated account for ${u.full_name}`))}>{busyKey === `activate-${u.id}` ? tr('جارٍ التفعيل…', 'Activating…') : tr('تفعيل الحساب', 'Activate')}</button>
-                              </ProtectedAction>
+                              <button className="btn small teal" disabled={!!busyKey} onClick={() => act(`activate-${u.id}`, () => usersApi.activate(u.id), tr(`تم تفعيل حساب ${u.full_name}`, `Activated account for ${u.full_name}`))}>{busyKey === `activate-${u.id}` ? tr('جارٍ التفعيل…', 'Activating…') : tr('تفعيل الحساب', 'Activate')}</button>
                             )
                             : (
-                              <ProtectedAction blocked={blocked}>
-                                <button className="btn small danger" disabled={!!busyKey || blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => act(`suspend-${u.id}`, () => usersApi.suspend(u.id), tr(`تم إيقاف حساب ${u.full_name}`, `Suspended account for ${u.full_name}`))}>{busyKey === `suspend-${u.id}` ? tr('جارٍ الإيقاف…', 'Suspending…') : tr('إيقاف الحساب', 'Suspend')}</button>
-                              </ProtectedAction>
+                              <button className="btn small danger" disabled={!!busyKey} onClick={() => act(`suspend-${u.id}`, () => usersApi.suspend(u.id), tr(`تم إيقاف حساب ${u.full_name}`, `Suspended account for ${u.full_name}`))}>{busyKey === `suspend-${u.id}` ? tr('جارٍ الإيقاف…', 'Suspending…') : tr('إيقاف الحساب', 'Suspend')}</button>
                             ))}
-                          {hasPermission('employees.delete') && (
-                          <ProtectedAction blocked={blocked}>
-                            <button className="btn small danger" disabled={!!busyKey || blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => remove(emp, blocked)}>
+                          {!blocked && hasPermission('employees.delete') && (
+                            <button className="btn small danger" disabled={!!busyKey} onClick={() => remove(emp, blocked)}>
                               {busyKey === `delete-${emp.id}` ? tr('جارٍ الحذف…', 'Deleting…') : tr('حذف', 'Delete')}
                             </button>
-                          </ProtectedAction>
                           )}
                         </div>
                       </td>
@@ -278,9 +265,11 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
   // «حماية هذا المستخدم»: only an admin with an explicit
   // permissions.manage grant sees/toggles it (on and off). For
   // everyone else — including the employee themself — it is absent.
-  const showProtection = isEdit && canManageUserProtection;
   const blocked = isEdit && (isProtectedFromViewer(targetUser, viewer)
     || isProtectedFromViewer({ user_id: employee.user_id, is_protected: employee.is_protected }, viewer));
+  // No actions at all on a protected account for anyone else — the
+  // protection switch included (the owner still sees it).
+  const showProtection = isEdit && canManageUserProtection && !blocked;
   // Two modes in one form (Ahmed, 2026-12-17): pick an existing user
   // account, or enter a new person's data here and create the account
   // + employee profile in one step — no trip to the Users page.
@@ -315,7 +304,7 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
     message: error?.message, errors, payload: error?.payload,
   });
   const canSave = isEdit
-    ? dirty && (!blocked || protectionChanged)
+    ? dirty && !blocked
     : mode === 'existing'
       ? filled(form.user_id, form.branch_id, form.job_id)
       : filled(form.full_name, form.phone, form.password, form.password_confirmation,
@@ -323,22 +312,18 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
 
   const submit = async (e) => {
     e.preventDefault();
-    // A protected employee's profile stays locked for everyone else,
-    // but an eligible admin may still stop (or start) protection
-    // through the dedicated endpoint.
-    if (busy || (blocked && !protectionChanged)) return;
+    // A protected employee cannot be modified by anyone else at all.
+    if (busy || blocked) return;
     setBusy(true);
     setError(null);
     setErrors(null);
     try {
       if (isEdit) {
-        if (!blocked) {
-          await employeesApi.update(employee.id, {
-            branch_id: Number(form.branch_id),
-            job_id: Number(form.job_id),
-            employee_number: form.employee_number || null,
-          });
-        }
+        await employeesApi.update(employee.id, {
+          branch_id: Number(form.branch_id),
+          job_id: Number(form.job_id),
+          employee_number: form.employee_number || null,
+        });
         // Protection lives on the user account and flips only
         // through its dedicated endpoint, only when it changed and
         // only for an eligible admin (protectionChanged implies it).
@@ -423,7 +408,6 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
     >
       <form onSubmit={submit}>
         <ErrorBox error={error} />
-        {blocked && <div className="alert error">{protectedMessage(tr)}</div>}
         <fieldset disabled={blocked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         {!isEdit && (
           <div className="ui-segmented emp-segmented" role="tablist" aria-label={tr('طريقة إضافة الموظف', 'How to add the employee')}>
@@ -563,6 +547,7 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
           />
         )}
         <div className="btn-row ui-form-actions emp-footer">
+          {!blocked && (
           <button className="btn primary" disabled={busy || !canSave}>
             {busy
               ? tr('جارٍ الحفظ…', 'Saving…')
@@ -570,8 +555,9 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
                 ? tr('حفظ التعديلات', 'Save Changes')
                 : <>{tr('إنشاء الموظف', 'Create Employee')} <UserPlus size={17} aria-hidden="true" /></>}
           </button>
+          )}
           <button type="button" className="btn" onClick={onClose} disabled={busy}>{tr('إلغاء', 'Cancel')}</button>
-          {isEdit && dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
+          {!blocked && isEdit && dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           {!isEdit && !busy && !canSave && (
             <span className="hint">
               {mode === 'existing'

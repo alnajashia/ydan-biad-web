@@ -34,23 +34,14 @@ export function ProtectedBadge({ target }) {
   );
 }
 
-// Wraps a modifying action on a protected user (viewer is not that
-// user): the button inside is disabled and the wrapper carries the
-// plain-Arabic reason as a tooltip (disabled buttons alone do not
-// reliably show tooltips).
-export function ProtectedAction({ blocked, children }) {
-  const { tr } = useLang();
-  if (!blocked) return children;
-  return (
-    <span title={tr(PROTECTED_USER_MESSAGE_AR, PROTECTED_USER_MESSAGE_EN)} style={{ display: 'inline-flex' }}>
-      {children}
-    </span>
-  );
-}
-
-export function protectedMessage(tr) {
-  return tr(PROTECTED_USER_MESSAGE_AR, PROTECTED_USER_MESSAGE_EN);
-}
+// A protected account shows NO buttons at all to every other
+// account (Ahmed, 2026-12-22) — not even «تفاصيل»: its row is
+// button-free, and inside any details only «إغلاق» remains — never
+// a disabled button and never a protection alert. The account owner sees their own actions
+// normally (isProtectedFromViewer is false for the owner). An
+// unprotected account — system admin included — shows edit /
+// activate / delete purely by the viewer's own permissions; there
+// is no admin-target block in the UI.
 
 // «حماية هذا المستخدم» modern switch (same identity as the messages
 // page switch). ONLY an admin with an explicit permissions.manage
@@ -72,7 +63,6 @@ export function ProtectionSwitch({ checked, onChange, disabled, error }) {
         aria-label={tr('حماية هذا المستخدم', 'Protect this user')}
         className={`ui-switch${checked ? ' is-on' : ''}`}
         disabled={disabled}
-        title={disabled ? protectedMessage(tr) : undefined}
         onClick={() => { if (!disabled) onChange(!checked); }}
       >
         <span className="ui-switch-knob" aria-hidden="true" />
@@ -232,38 +222,28 @@ export default function Users() {
                     <td>{fmtDate(u.created_at, lang)}</td>
                     <td>
                       <div className="btn-row">
-                        <button className="btn small" onClick={() => setDetailUser(u)}>{tr('تفاصيل', 'Details')}</button>
-                        {canEditUsers && (
-                          <ProtectedAction blocked={blocked}>
-                            <button className="btn small" disabled={blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => setEditUser(u)}>{tr('تعديل', 'Edit')}</button>
-                          </ProtectedAction>
+                        {!blocked && <button className="btn small" onClick={() => setDetailUser(u)}>{tr('تفاصيل', 'Details')}</button>}
+                        {!blocked && canEditUsers && (
+                          <button className="btn small" onClick={() => setEditUser(u)}>{tr('تعديل', 'Edit')}</button>
                         )}
-                        {u.role !== 'customer' && canManagePermissions && (
-                          <ProtectedAction blocked={blocked}>
-                            <button className="btn small" disabled={blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => setPermUser(u)}>{tr('الصلاحيات', 'Permissions')}</button>
-                          </ProtectedAction>
+                        {!blocked && u.role !== 'customer' && canManagePermissions && (
+                          <button className="btn small" onClick={() => setPermUser(u)}>{tr('الصلاحيات', 'Permissions')}</button>
                         )}
-                        {canActivateUsers && (u.status !== 'active'
+                        {!blocked && canActivateUsers && (u.status !== 'active'
                           ? (
-                            <ProtectedAction blocked={blocked}>
-                              <button
-                                className="btn small teal" disabled={!!busyKey || blocked}
-                                title={blocked ? protectedMessage(tr) : undefined}
-                                onClick={() => act(`activate-${u.id}`, () => usersApi.activate(u.id), tr(`تم تفعيل حساب ${u.full_name}`, `Activated account for ${u.full_name}`))}
-                              >
-                                {busyKey === `activate-${u.id}` ? tr('جارٍ التفعيل…', 'Activating…') : tr('تفعيل', 'Activate')}
-                              </button>
-                            </ProtectedAction>
+                            <button
+                              className="btn small teal" disabled={!!busyKey}
+                              onClick={() => act(`activate-${u.id}`, () => usersApi.activate(u.id), tr(`تم تفعيل حساب ${u.full_name}`, `Activated account for ${u.full_name}`))}
+                            >
+                              {busyKey === `activate-${u.id}` ? tr('جارٍ التفعيل…', 'Activating…') : tr('تفعيل', 'Activate')}
+                            </button>
                           ) : (
-                            <ProtectedAction blocked={blocked}>
-                              <button
-                                className="btn small danger" disabled={!!busyKey || blocked}
-                                title={blocked ? protectedMessage(tr) : undefined}
-                                onClick={() => act(`suspend-${u.id}`, () => usersApi.suspend(u.id), tr(`تم إيقاف حساب ${u.full_name}`, `Suspended account for ${u.full_name}`))}
-                              >
-                                {busyKey === `suspend-${u.id}` ? tr('جارٍ الإيقاف…', 'Suspending…') : tr('إيقاف', 'Suspend')}
-                              </button>
-                            </ProtectedAction>
+                            <button
+                              className="btn small danger" disabled={!!busyKey}
+                              onClick={() => act(`suspend-${u.id}`, () => usersApi.suspend(u.id), tr(`تم إيقاف حساب ${u.full_name}`, `Suspended account for ${u.full_name}`))}
+                            >
+                              {busyKey === `suspend-${u.id}` ? tr('جارٍ الإيقاف…', 'Suspending…') : tr('إيقاف', 'Suspend')}
+                            </button>
                           ))}
                       </div>
                     </td>
@@ -372,7 +352,6 @@ export function UserDetailModal({ userId, cities, districts, onClose, onChanged,
         <>
           {notice && <div className="alert ok">{notice}</div>}
           <ErrorBox error={actionError} />
-          {blocked && <div className="alert error">{protectedMessage(tr)}</div>}
           <dl className="kv">
             <dt>{tr('الاسم الكامل', 'Full Name')}</dt><dd>{user.full_name}<ProtectedBadge target={user} /></dd>
             <dt>{tr('الهاتف', 'Phone')}</dt><dd dir="ltr" style={{ textAlign: alignStart }}>{user.phone}</dd>
@@ -410,29 +389,21 @@ export function UserDetailModal({ userId, cities, districts, onClose, onChanged,
           </div>
 
           <div className="btn-row" style={{ marginTop: 16 }}>
-            {canActivateUsers && (user.status !== 'active'
+            {!blocked && canActivateUsers && (user.status !== 'active'
               ? (
-                <ProtectedAction blocked={blocked}>
-                  <button className="btn teal" disabled={busy || blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => act(() => usersApi.activate(user.id), tr(`تم تفعيل حساب ${user.full_name}`, `Activated account for ${user.full_name}`))}>
-                    {tr('تفعيل الحساب', 'Activate Account')}
-                  </button>
-                </ProtectedAction>
+                <button className="btn teal" disabled={busy} onClick={() => act(() => usersApi.activate(user.id), tr(`تم تفعيل حساب ${user.full_name}`, `Activated account for ${user.full_name}`))}>
+                  {tr('تفعيل الحساب', 'Activate Account')}
+                </button>
               ) : (
-                <ProtectedAction blocked={blocked}>
-                  <button className="btn danger" disabled={busy || blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => act(() => usersApi.suspend(user.id), tr(`تم إيقاف حساب ${user.full_name}`, `Suspended account for ${user.full_name}`))}>
-                    {tr('إيقاف الحساب', 'Suspend Account')}
-                  </button>
-                </ProtectedAction>
+                <button className="btn danger" disabled={busy} onClick={() => act(() => usersApi.suspend(user.id), tr(`تم إيقاف حساب ${user.full_name}`, `Suspended account for ${user.full_name}`))}>
+                  {tr('إيقاف الحساب', 'Suspend Account')}
+                </button>
               ))}
-            {canEditUsers && (
-              <ProtectedAction blocked={blocked}>
-                <button className="btn" disabled={busy || blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={() => onEdit(user)}>{tr('تعديل', 'Edit')}</button>
-              </ProtectedAction>
+            {!blocked && canEditUsers && (
+              <button className="btn" disabled={busy} onClick={() => onEdit(user)}>{tr('تعديل', 'Edit')}</button>
             )}
-            {hasPermission('users.delete') && (
-              <ProtectedAction blocked={blocked}>
-                <button className="btn danger" disabled={busy || blocked} title={blocked ? protectedMessage(tr) : undefined} onClick={remove}>{tr('حذف المستخدم', 'Delete User')}</button>
-              </ProtectedAction>
+            {!blocked && hasPermission('users.delete') && (
+              <button className="btn danger" disabled={busy} onClick={remove}>{tr('حذف المستخدم', 'Delete User')}</button>
             )}
             <button className="btn" onClick={onClose}>{tr('إغلاق', 'Close')}</button>
           </div>
@@ -599,8 +570,11 @@ export function EditUserModal({ user, cities, onClose, onDone }) {
   // «حماية هذا المستخدم»: only an admin with an explicit
   // permissions.manage grant sees/toggles it (on and off). For
   // everyone else — including the user themself — it is absent.
-  const showProtection = canManageUserProtection;
   const blocked = isProtectedFromViewer(user, viewer);
+  // On a protected account every other account gets no actions at
+  // all — the switch included. The owner (blocked === false) with
+  // the explicit grant still sees it and can stop protection.
+  const showProtection = canManageUserProtection && !blocked;
   const [initialForm] = useState(() => ({
     full_name: user.full_name || '', phone: user.phone || '', password: '',
     gender: user.gender || 'male', status: user.status || 'active', role: user.role || 'customer',
@@ -652,19 +626,13 @@ export function EditUserModal({ user, cities, onClose, onDone }) {
 
   const submit = async (e) => {
     e.preventDefault();
-    // A protected account's fields stay locked for everyone else,
-    // but an eligible admin may still stop (or start) protection:
-    // that single change goes through the dedicated endpoint.
-    if (busy || (blocked && !protectionChanged)) return;
+    // A protected account cannot be modified by anyone else at all;
+    // only its owner (blocked === false) reaches a save here.
+    if (busy || blocked) return;
     setBusy(true);
     setError(null);
     setErrors(null);
     try {
-      if (blocked) {
-        await usersApi.setProtection(user.id, !!form.is_protected);
-        onDone();
-        return;
-      }
       let saved;
       if (front || back) {
         const uploaded = await uploadIdentityPairDirect({ front, back }, api);
@@ -714,7 +682,6 @@ export function EditUserModal({ user, cities, onClose, onDone }) {
     <Modal title={`${tr('تعديل:', 'Edit:')} ${user.full_name}`} onClose={onClose} wide>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
-        {blocked && <div className="alert error">{protectedMessage(tr)}</div>}
         <fieldset disabled={blocked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <div className="form-grid">
           <Field label={tr('الدور', 'Role')} name="role" errors={errors} hint={tr('اختر الدور أولاً — الحقول أسفله تختلف حسب الدور', 'Choose the role first — the fields below differ by role')}><Select name="role" value={form.role} onChange={set('role')} options={optionsFrom(ROLES, lang)} /></Field>
@@ -748,16 +715,15 @@ export function EditUserModal({ user, cities, onClose, onDone }) {
           />
         )}
         <div className="btn-row" style={{ marginTop: 16 }}>
-          <ProtectedAction blocked={blocked && !showProtection}>
+          {!blocked && (
             <button
               className="btn primary"
-              disabled={busy || !dirty || (blocked && !protectionChanged)}
-              title={blocked && !showProtection ? protectedMessage(tr) : undefined}
+              disabled={busy || !dirty}
             >
               {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ التعديلات', 'Save Changes')}
             </button>
-          </ProtectedAction>
-          {dirty && (!blocked || protectionChanged) && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
+          )}
+          {!blocked && dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
         </div>
       </form>

@@ -6,7 +6,6 @@ import { useLang } from '../i18n/LanguageContext';
 import { ROLES, label } from '../utils/labels';
 import { useAuth } from '../auth/AuthContext';
 import {
-  PROTECTED_USER_MESSAGE_AR, PROTECTED_USER_MESSAGE_EN,
   ensurePermissionEntries, isProtectedFromViewer, notifyPermissionsChanged,
   permissionDescription, permissionLabel,
 } from '../utils/permissions';
@@ -318,7 +317,6 @@ export function UserPermissionsModal({ user, onClose, onDone }) {
   if (blocked) {
     return (
       <Modal title={`${tr('صلاحيات:', 'Permissions:')} ${user.full_name} — ${label(ROLES, user.role, lang)}`} onClose={onClose} wide>
-        <div className="alert error">{tr(PROTECTED_USER_MESSAGE_AR, PROTECTED_USER_MESSAGE_EN)}</div>
         <div className="btn-row" style={{ marginTop: 8 }}>
           <button type="button" className="btn" onClick={onClose}>{tr('إغلاق', 'Close')}</button>
         </div>

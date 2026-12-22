@@ -127,7 +127,10 @@ export default function BranchEmployees() {
             <table className="tbl">
               <thead><tr><th>الاسم</th><th>رقم الهاتف</th><th>الوظيفة</th><th>الفرع</th><th>الرقم الوظيفي</th><th>حالة الحساب</th><th>إجراءات</th></tr></thead>
               <tbody>
-                {visible.map((emp) => (
+                {visible.map((emp) => {
+                  const blocked = isProtectedFromViewer(emp.user || emp, viewer)
+                    || isProtectedFromViewer({ user_id: emp.user_id, is_protected: emp.is_protected }, viewer);
+                  return (
                   <tr key={emp.id}>
                     <td>{emp.user?.full_name || emp.full_name || emp.name || '—'}<ProtectedBadge target={emp.user || emp} /></td>
                     <td dir="ltr">{emp.user?.phone || emp.phone || '—'}</td>
@@ -140,10 +143,11 @@ export default function BranchEmployees() {
                       </span>
                     </td>
                     <td>
-                      {hasPermission('employees.view') && <button className="btn small" onClick={() => setViewing(emp)}>عرض</button>}
+                      {!blocked && hasPermission('employees.view') && <button className="btn small" onClick={() => setViewing(emp)}>عرض</button>}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -174,16 +178,11 @@ export default function BranchEmployees() {
           <p className="fy-text-secondary" style={{ fontSize: '0.85rem' }}>
             بيانات الموظف للعرض فقط؛ تعديلها من صلاحيات مدير النظام.
           </p>
-          {isProtectedFromViewer(viewing.user || viewing, viewer) && (
-            <div className="alert error" style={{ marginTop: 12 }}>{PROTECTED_USER_MESSAGE_AR}</div>
+          {!isProtectedFromViewer(viewing.user || viewing, viewer) && hasPermission('users.edit') && (
+            <div className="btn-row" style={{ marginTop: 12 }}>
+              <button className="btn" disabled={resetBusy} onClick={() => resetPassword(viewing)}>{resetBusy ? 'جارٍ الإرسال…' : 'إعادة تعيين كلمة المرور'}</button>
+            </div>
           )}
-          <div className="btn-row" style={{ marginTop: 12 }}>
-            {hasPermission('users.edit') && (
-            <span title={isProtectedFromViewer(viewing.user || viewing, viewer) ? PROTECTED_USER_MESSAGE_AR : undefined} style={{ display: 'inline-flex' }}>
-              <button className="btn" disabled={resetBusy || isProtectedFromViewer(viewing.user || viewing, viewer)} onClick={() => resetPassword(viewing)}>{resetBusy ? 'جارٍ الإرسال…' : 'إعادة تعيين كلمة المرور'}</button>
-            </span>
-            )}
-          </div>
         </Modal>
       )}
     </div>
