@@ -316,7 +316,7 @@ export function UserPermissionsModal({ user, onClose, onDone }) {
   const defaults = useMemo(() => roleDefaultsOf(catalogFetch.data), [catalogFetch.data]);
   if (blocked) {
     return (
-      <Modal title={`${tr('صلاحيات:', 'Permissions:')} ${user.full_name} — ${label(ROLES, user.role, lang)}`} onClose={onClose} wide>
+      <Modal title={tr('صلاحيات المستخدم', 'User Permissions')} onClose={onClose} wide>
         <div className="btn-row" style={{ marginTop: 8 }}>
           <button type="button" className="btn" onClick={onClose}>{tr('إغلاق', 'Close')}</button>
         </div>

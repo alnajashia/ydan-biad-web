@@ -163,6 +163,12 @@ export default function BranchEmployees() {
       )}
       {viewing && (
         <Modal title="بيانات الموظف" onClose={() => setViewing(null)}>
+          {(isProtectedFromViewer(viewing.user || viewing, viewer)
+            || isProtectedFromViewer({ user_id: viewing.user_id, is_protected: viewing.is_protected }, viewer)) ? (
+            <div className="btn-row">
+              <button type="button" className="btn" onClick={() => setViewing(null)}>إغلاق</button>
+            </div>
+          ) : (<>
           <dl className="detail-list">
             <dt>الاسم</dt><dd>{viewing.user?.full_name || viewing.full_name || viewing.name || '—'}<ProtectedBadge target={viewing.user || viewing} /></dd>
             <dt>رقم الهاتف</dt><dd dir="ltr">{viewing.user?.phone || viewing.phone || '—'}</dd>
@@ -178,11 +184,12 @@ export default function BranchEmployees() {
           <p className="fy-text-secondary" style={{ fontSize: '0.85rem' }}>
             بيانات الموظف للعرض فقط؛ تعديلها من صلاحيات مدير النظام.
           </p>
-          {!isProtectedFromViewer(viewing.user || viewing, viewer) && hasPermission('users.edit') && (
+          {hasPermission('users.edit') && (
             <div className="btn-row" style={{ marginTop: 12 }}>
               <button className="btn" disabled={resetBusy} onClick={() => resetPassword(viewing)}>{resetBusy ? 'جارٍ الإرسال…' : 'إعادة تعيين كلمة المرور'}</button>
             </div>
           )}
+          </>)}
         </Modal>
       )}
     </div>

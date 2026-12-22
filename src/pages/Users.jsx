@@ -344,6 +344,19 @@ export function UserDetailModal({ userId, cities, districts, onClose, onChanged,
     );
   };
 
+  // Viewing a protected user's details is itself forbidden for
+  // every other account (Ahmed, 2026-12-22): no list button opens
+  // this, and even if reached somehow, nothing of theirs renders.
+  if (user && blocked) {
+    return (
+      <Modal title={tr('تفاصيل المستخدم', 'User Details')} onClose={onClose} wide>
+        <div className="btn-row">
+          <button className="btn" onClick={onClose}>{tr('إغلاق', 'Close')}</button>
+        </div>
+      </Modal>
+    );
+  }
+
   return (
     <Modal title={user ? `${tr('تفاصيل:', 'Details:')} ${user.full_name}` : tr('تفاصيل المستخدم', 'User Details')} onClose={onClose} wide>
       {detail.loading && <Spinner />}
@@ -677,6 +690,16 @@ export function EditUserModal({ user, cities, onClose, onDone }) {
       setBusy(false);
     }
   };
+
+  if (blocked) {
+    return (
+      <Modal title={tr('تعديل المستخدم', 'Edit User')} onClose={onClose} wide>
+        <div className="btn-row">
+          <button type="button" className="btn" onClick={onClose}>{tr('إغلاق', 'Close')}</button>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal title={`${tr('تعديل:', 'Edit:')} ${user.full_name}`} onClose={onClose} wide>

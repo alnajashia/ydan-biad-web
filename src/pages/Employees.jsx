@@ -395,6 +395,16 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
     return null;
   })();
 
+  if (blocked) {
+    return (
+      <Modal title={tr('تعديل موظف', 'Edit Employee')} onClose={onClose} wide>
+        <div className="btn-row">
+          <button type="button" className="btn" onClick={onClose}>{tr('إغلاق', 'Close')}</button>
+        </div>
+      </Modal>
+    );
+  }
+
   return (
     <Modal
       title={isEdit ? tr('تعديل موظف', 'Edit Employee') : tr('موظف جديد', 'New Employee')}
