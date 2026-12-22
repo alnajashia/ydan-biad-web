@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useFetch, pageOf } from '../hooks/useFetch';
-import { employeesApi, fetchAllDistricts, locationsApi, usersApi } from '../api/endpoints';
+import { fetchAllDistricts, fetchAllEmployees, locationsApi } from '../api/endpoints';
 import { Empty, ErrorBox, Field, Modal, Select, Spinner, optionsFrom, optionsFromList } from '../components/ui';
 import { useLang } from '../i18n/LanguageContext';
 import MapPicker from '../components/MapPicker';
@@ -209,8 +209,10 @@ function BranchesTab() {
   const list = useFetch(() => locationsApi.branches(1, 100));
   const cities = useCities();
   const districts = useFetch(() => fetchAllDistricts());
-  const employees = useFetch(() => employeesApi.list(1, 100));
-  const users = useFetch(() => usersApi.list(1, 100));
+  // Manager names come from each employee's embedded user; matching
+  // against the first 100 users (customers included) rendered older
+  // managers «موظف غير معروف» once accounts passed 100.
+  const employees = useFetch(() => fetchAllEmployees());
   const [form, setForm] = useState(null);
   const [permissionsForm, setPermissionsForm] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -226,8 +228,7 @@ function BranchesTab() {
   const empName = (id) => {
     const emp = pageOf(employees.data).items.find((e) => e.id === id);
     if (!emp) return tr('موظف غير معروف', 'Unknown Employee');
-    const u = pageOf(users.data).items.find((x) => x.id === emp.user_id);
-    return u?.full_name || tr('موظف غير معروف', 'Unknown Employee');
+    return emp.user?.full_name || tr('موظف غير معروف', 'Unknown Employee');
   };
 
   const filtered = pageOf(list.data).items.filter((b) => {

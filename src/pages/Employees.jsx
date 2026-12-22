@@ -3,7 +3,7 @@ import { uploadIdentityPairDirect } from '../utils/directUpload';
 import { useMemo, useState } from 'react';
 import { UserPlus } from 'lucide-react';
 import { useFetch, pageOf } from '../hooks/useFetch';
-import { employeesApi, fetchAllDistricts, jobsApi, locationsApi, usersApi } from '../api/endpoints';
+import { employeesApi, fetchAllDistricts, fetchAllEmployees, fetchAllUsers, jobsApi, locationsApi, usersApi } from '../api/endpoints';
 import { UserPermissionsModal } from './UserPermissions';
 import {
   EditUserModal, ProtectedBadge, ProtectionSwitch, UserDetailModal,
@@ -32,8 +32,13 @@ export default function Employees() {
   const [jobFilter, setJobFilter] = useState('');
   const [branchFilter, setBranchFilter] = useState('');
 
-  const list = useFetch(() => employeesApi.list(1, 100));
-  const users = useFetch(() => usersApi.list(1, 100));
+  const list = useFetch(() => fetchAllEmployees());
+  // Only for the create form's «pick an existing account» dropdown.
+  // Row display/actions use each employee's embedded user (the server
+  // sends user.full_name/phone/status/is_protected with the employee);
+  // matching against a users page rendered older staff as
+  // «مستخدم غير معروف» once total accounts passed 100.
+  const users = useFetch(() => fetchAllUsers());
   const branches = useFetch(() => locationsApi.branches(1, 100));
   const jobs = useFetch(() => jobsApi.list(1, 100));
   const cities = useFetch(() => locationsApi.cities(1, 100));
@@ -41,11 +46,6 @@ export default function Employees() {
 
   const { items } = pageOf(list.data);
   const jobItems = pageOf(jobs.data).items;
-  const userById = useMemo(() => {
-    const m = new Map();
-    pageOf(users.data).items.forEach((u) => m.set(u.id, u));
-    return m;
-  }, [users.data]);
   const branchById = useMemo(() => {
     const m = new Map();
     pageOf(branches.data).items.forEach((b) => m.set(b.id, b));
@@ -57,28 +57,28 @@ export default function Employees() {
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((emp) => {
-      const u = userById.get(emp.user_id);
+      const u = emp.user;
       if (jobFilter && String(emp.job_id) !== jobFilter) return false;
       if (branchFilter && String(emp.branch_id) !== branchFilter) return false;
       if (!q) return true;
       return [u?.full_name, u?.phone, emp.job?.name, emp.employee_number,
-        branchById.get(emp.branch_id)?.name]
+        emp.branch?.name || branchById.get(emp.branch_id)?.name]
         .some((v) => String(v || '').toLowerCase().includes(q));
     });
-  }, [items, search, jobFilter, branchFilter, userById, branchById]);
+  }, [items, search, jobFilter, branchFilter, branchById]);
 
   const act = async (key, fn, msg) => {
     if (busyKey) return;
     setBusyKey(key);
     setActionError(null);
-    try { await fn(); setNotice(msg); users.reload(); list.reload(); }
+    try { await fn(); setNotice(msg); list.reload(); }
     catch (err) { setActionError(err); }
     finally { setBusyKey(null); }
   };
 
   const remove = async (emp, blocked) => {
     if (busyKey || blocked) return;
-    const empLabel = userById.get(emp.user_id)?.full_name || emp.id;
+    const empLabel = emp.user?.full_name || emp.id;
     if (!window.confirm(tr(`حذف ملف الموظف ${empLabel}؟`, `Delete employee profile "${empLabel}"?`))) return;
     setBusyKey(`delete-${emp.id}`);
     setActionError(null);
@@ -160,14 +160,14 @@ export default function Employees() {
               </thead>
               <tbody>
                 {visible.map((emp) => {
-                  const u = userById.get(emp.user_id);
+                  const u = emp.user;
                   const blocked = isProtectedFromViewer(u, viewer)
                     || isProtectedFromViewer({ user_id: emp.user_id, is_protected: emp.is_protected }, viewer);
                   return (
                     <tr key={emp.id}>
-                      <td>{u?.full_name || tr('مستخدم غير معروف', 'Unknown User')}<ProtectedBadge target={u?.is_protected !== undefined ? u : emp} /></td>
+                      <td>{u?.full_name || tr('مستخدم غير معروف', 'Unknown User')}<ProtectedBadge target={u || emp} /></td>
                       <td dir="ltr" style={{ textAlign: alignStart }}>{u?.phone || '—'}</td>
-                      <td>{branchById.get(emp.branch_id)?.name || (emp.branch_id ? tr('فرع غير معروف', 'Unknown Branch') : '—')}</td>
+                      <td>{emp.branch?.name || branchById.get(emp.branch_id)?.name || (emp.branch_id ? tr('فرع غير معروف', 'Unknown Branch') : '—')}</td>
                       <td>{emp.job?.name || '—'}</td>
                       <td>{emp.employee_number || '—'}</td>
                       <td>{u ? <span className={`badge ${statusBadgeClass(u.status)}`}>{label(USER_STATUSES, u.status, lang)}</span> : '—'}</td>
@@ -242,7 +242,7 @@ export default function Employees() {
       {showForm && (
         <EmployeeFormModal
           employee={editing}
-          targetUser={editing ? userById.get(editing.user_id) : null}
+          targetUser={editing ? editing.user : null}
           users={pageOf(users.data).items}
           branches={pageOf(branches.data).items}
           jobs={jobItems}
