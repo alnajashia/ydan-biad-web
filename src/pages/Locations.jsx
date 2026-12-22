@@ -388,6 +388,15 @@ function BranchShipmentPermissionsForm({ branch, onClose, onDone }) {
   );
 }
 
+// Job names compared the way a person reads them («موصّل» = «موصل»).
+const normalizeJobName = (name) => String(name || '')
+  .trim()
+  .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+  .replace(/[أإآ]/g, 'ا')
+  .replace(/ى/g, 'ي')
+  .replace(/ة/g, 'ه')
+  .replace(/\s+/g, ' ');
+
 function BranchForm({ branch, cities, employees, empName, onClose, onDone }) {
   const { lang, tr, locName } = useLang();
   const [initialForm] = useState(() => ({
@@ -502,8 +511,23 @@ function BranchForm({ branch, cities, employees, empName, onClose, onDone }) {
           <Field label={tr('المديرية (اختياري)', 'District (Optional)')} name="district_id" errors={errors}>
             <Select name="district_id" value={f.district_id} onChange={set('district_id')} placeholder={tr('بدون مديرية محددة', 'No specific district')} options={optionsFromList(cityDistricts, 'id', (d) => locName(d))} />
           </Field>
-          <Field label={tr('مدير الفرع (موظف)', 'Branch Manager (Employee)')} name="manager_employee_id" errors={errors}>
-            <Select name="manager_employee_id" value={f.manager_employee_id} onChange={set('manager_employee_id')} placeholder={tr('بدون مدير', 'No manager')} options={optionsFromList(employees, 'id', (emp) => empName(emp.id))} />
+          <Field label={tr('مدير الفرع', 'Branch Manager')} name="manager_employee_id" errors={errors}>
+            {/* Only branch managers — offering every employee put
+                couriers in this list (Ahmed, 2026-12-22). The current
+                manager stays listed so editing never drops him. */}
+            <Select
+              name="manager_employee_id"
+              value={f.manager_employee_id}
+              onChange={set('manager_employee_id')}
+              placeholder={tr('بدون مدير', 'No manager')}
+              options={optionsFromList(
+                employees.filter((emp) => (branch?.manager_employee_id && emp.id === branch.manager_employee_id)
+                  || emp.user?.role === 'branch_manager'
+                  || normalizeJobName(emp.job?.name || emp.job_title) === 'مدير فرع'),
+                'id',
+                (emp) => empName(emp.id),
+              )}
+            />
           </Field>
         </div>
         <Field

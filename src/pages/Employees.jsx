@@ -320,7 +320,9 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
     try {
       if (isEdit) {
         await employeesApi.update(employee.id, {
-          branch_id: Number(form.branch_id),
+          // A record born from a staff account may have no branch
+          // yet — omit it instead of sending branch 0.
+          ...(form.branch_id ? { branch_id: Number(form.branch_id) } : {}),
           job_id: Number(form.job_id),
           employee_number: form.employee_number || null,
         });
