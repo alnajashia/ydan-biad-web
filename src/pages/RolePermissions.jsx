@@ -201,7 +201,6 @@ export default function RolePermissions() {
             <button type="button" className="btn primary" disabled={busy || !dirty} onClick={save}>
               {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ', 'Save')}
             </button>
-            {dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           </div>
 
           {visible.length === 0 && <Empty text={tr('لا توجد صلاحيات مطابقة للبحث أو الفلترة', 'No permissions match the search or filters')} />}

@@ -330,7 +330,6 @@ function WorkingDayRow({ branchId, day }) {
             {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ', 'Save')}
           </button>
           )}
-          {dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
           {notice && !dirty && <span style={{ color: 'var(--ok)', fontSize: 12.5 }}>{notice}</span>}
         </div>
         {error && <div style={{ color: 'var(--danger)', fontSize: 12.5, marginTop: 4 }}>{error.message}</div>}

@@ -859,6 +859,19 @@ table.tbl tr.clickable {
   flex-wrap: wrap;
   align-items: center;
 }
+.btn-row.emp-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 6px;
+  min-width: 152px;
+  align-items: stretch;
+}
+.btn-row.emp-actions .btn {
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+}
 
 /* ==========================================================================
    Forms, Toolbars, Tabs, Chips, Alerts & Pagination

@@ -120,7 +120,6 @@ export default function WorkingDays() {
                         <button className="btn small primary" disabled={saving !== null || !dirty} onClick={() => save(w)}>
                           {saving === w ? 'جارٍ الحفظ…' : 'حفظ'}
                         </button>
-                        {dirty && <span className="badge" style={{ marginInlineStart: 6 }}>تعديلات غير محفوظة</span>}
                         {errs && (
                           <div className="err" style={{ color: 'var(--danger)', fontSize: 12 }}>
                             {Object.values(errs).flat().join(' ')}

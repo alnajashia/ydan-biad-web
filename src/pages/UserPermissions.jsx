@@ -297,7 +297,6 @@ export function PermissionsModal({ title, subtitle, fetchOverrides, saveOverride
         <button className="btn primary" disabled={busy || !state || !dirty} onClick={save}>
           {busy ? tr('جارٍ الحفظ…', 'Saving…') : tr('حفظ الصلاحيات', 'Save Permissions')}
         </button>
-        {dirty && <span className="badge">{tr('تعديلات غير محفوظة', 'Unsaved changes')}</span>}
         <button type="button" className="btn" onClick={onClose}>{tr('إغلاق', 'Close')}</button>
       </div>
     </Modal>
