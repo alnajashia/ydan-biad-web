@@ -91,6 +91,28 @@ export const locationsApi = {
   removePrice: (id) => api(`/prices/${id}`, { method: 'DELETE' }),
 };
 
+// Users/employees are capped at 100 rows/page server-side and the
+// users list includes customers, newest first — matching an employee
+// against only the first page made older staff render as
+// «مستخدم غير معروف» once accounts passed 100 (2026-12-22). Employee
+// rows carry their own embedded user, so display never needs this;
+// these helpers exist only for pickers that must offer every account.
+async function fetchAllPages(listFn) {
+  const all = [];
+  let page = 1;
+  for (;;) {
+    const res = await listFn(page, 100);
+    const items = res.data || [];
+    all.push(...items);
+    if (items.length < 100 || all.length >= (res.meta?.total ?? all.length)) break;
+    page += 1;
+  }
+  return { data: all, meta: { total: all.length } };
+}
+
+export const fetchAllUsers = () => fetchAllPages(usersApi.list);
+export const fetchAllEmployees = () => fetchAllPages(employeesApi.list);
+
 // Districts are capped at 100 rows/page server-side (333 rows total),
 // so any display that needs names from any city must page through
 // them all instead of filtering the first page client-side.
