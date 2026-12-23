@@ -156,7 +156,7 @@ export const FIELD_LABELS = {
     verification_code: 'رمز التحقق', otp: 'رمز التحقق',
     branch_id: 'الفرع', branch: 'الفرع', job_id: 'الوظيفة', job: 'الوظيفة',
     city_id: 'المدينة', city: 'المدينة', district_id: 'المديرية',
-    district: 'المديرية', user_id: 'المستخدم', customer_id: 'العميل',
+    district: 'المديرية', user_id: 'الحساب', customer_id: 'العميل',
     courier_id: 'المندوب', driver_id: 'السائق', vehicle_id: 'المركبة',
     vehicle_type_id: 'نوع المركبة', plate_number: 'رقم اللوحة',
     tracking_number: 'رقم الشحنة', shipment_id: 'الشحنة',
@@ -559,6 +559,16 @@ export function localizeApiMessage(message, lang, {
   if (refusalInErrors && (status === 422 || !text
     || /given data was invalid|validation/i.test(text))) {
     return refusalInErrors;
+  }
+
+  // Branch city/district refusal (Ahmed, 2026-12-23): a branch must
+  // belong to a city and a district, one branch per district, locked
+  // in the database. When the server refuses on city_id/district_id
+  // with its own specific Arabic explanation, show it under the
+  // field exactly as sent — never swapped for a generic
+  // duplicate/conflict wording.
+  if ((field === 'district_id' || field === 'city_id') && arabicSpecific) {
+    return text;
   }
 
   // 429: always state the wait when the server gave one.

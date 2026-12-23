@@ -4,7 +4,7 @@ import { fleetApi } from '../api/endpoints';
 import { Empty, ErrorBox, Field, Modal, Select, Spinner, optionsFrom, optionsFromList } from '../components/ui';
 import { useLang } from '../i18n/LanguageContext';
 import { useAuth } from '../auth/AuthContext';
-import { USER_STATUSES, VEHICLE_STATUSES, VEHICLE_TYPES, fmtNum, label } from '../utils/labels';
+import { USER_STATUSES, VEHICLE_STATUSES, VEHICLE_TYPES, fmtNum, isSystemAdminEmployee, label } from '../utils/labels';
 import { changed, filled } from '../utils/formState';
 
 export default function Fleet() {
@@ -39,7 +39,9 @@ function VehiclesTab() {
   const [actionError, setActionError] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const { items } = pageOf(list.data);
-  const driverList = drivers.data?.data || [];
+  // Drivers only: a system admin (an employee since 2026-12-23)
+  // never appears in a driver picker/list.
+  const driverList = (drivers.data?.data || []).filter((d) => !isSystemAdminEmployee(d));
   const driverById = useMemo(() => new Map(driverList.map((d) => [d.id, d])), [driverList]);
 
   const remove = async (v) => {
@@ -273,7 +275,7 @@ function VehicleForm({ vehicle, drivers, onClose, onDone }) {
 function DriversTab() {
   const { lang, tr } = useLang();
   const drivers = useFetch(() => fleetApi.drivers());
-  const items = drivers.data?.data || [];
+  const items = (drivers.data?.data || []).filter((d) => !isSystemAdminEmployee(d));
   const alignStart = lang === 'ar' ? 'right' : 'left';
   const sep = lang === 'ar' ? '، ' : ', ';
 

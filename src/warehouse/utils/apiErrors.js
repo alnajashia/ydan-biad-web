@@ -100,7 +100,7 @@ export const FIELD_LABELS = {
     verification_code: 'رمز التحقق', otp: 'رمز التحقق',
     branch_id: 'الفرع', branch: 'الفرع', job_id: 'الوظيفة', job: 'الوظيفة',
     city_id: 'المدينة', city: 'المدينة', district_id: 'المديرية',
-    district: 'المديرية', user_id: 'المستخدم', customer_id: 'العميل',
+    district: 'المديرية', user_id: 'الحساب', customer_id: 'العميل',
     courier_id: 'المندوب', driver_id: 'السائق', vehicle_id: 'المركبة',
     vehicle_type_id: 'نوع المركبة', plate_number: 'رقم اللوحة',
     tracking_number: 'رقم الشحنة', shipment_id: 'الشحنة',

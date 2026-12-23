@@ -7,7 +7,6 @@ import { Empty, ErrorBox, Field, Modal, Pagination, Select, Spinner, optionsFrom
 import { DatePicker, IdentityUpload, PasswordInput } from '../components/fields';
 import { useLang } from '../i18n/LanguageContext';
 import { GENDERS, IDENTITY_TYPES, ROLES, USER_STATUSES, fmtDate, fmtDateTime, label, statusBadgeClass } from '../utils/labels';
-import { UserPermissionsModal } from './UserPermissions';
 import { changed, filled } from '../utils/formState';
 import { useAuth } from '../auth/AuthContext';
 import { ShieldCheck } from 'lucide-react';
@@ -92,6 +91,22 @@ export function ProtectionSwitch({ checked, onChange, disabled, error }) {
   );
 }
 
+// Ahmed (2026-12-23, final wording 18:06 Aden): nobody edits a
+// customer's data except the customer himself, and even he may edit
+// his account ONLY before the system admin confirms it — after
+// confirmation his data is locked against editing. In this web
+// console that means NO edit button/form for customer data for ANY
+// signed-in user, whatever his role or permissions (activate /
+// suspend / delete keep their own separate permissions), the edit
+// modal refuses to open its form with a clear message, and the
+// server refuses a direct request. There is no customer self-edit
+// surface in this admin console; the pre-confirmation self-edit
+// lives in the customer app. Employees — system admins included —
+// stay editable from the Employees page.
+export function cannotEditCustomer(target) {
+  return target?.role === 'customer';
+}
+
 function addressBody(a) {
   return {
     city_id: a.city_id === '' || a.city_id == null ? null : Number(a.city_id),
@@ -117,20 +132,24 @@ async function saveCustomerAddress(user, a) {
 
 export default function Users() {
   const { lang, tr } = useLang();
-  const { user: viewer, canManagePermissions, canEditUsers, canActivateUsers, hasPermission } = useAuth();
+  const { user: viewer, canActivateUsers, hasPermission } = useAuth();
   const [page, setPage] = useState(1);
-  const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [search, setSearch] = useState('');
   const [showCreate, setShowCreate] = useState(false);
-  const [editUser, setEditUser] = useState(null);
   const [detailUser, setDetailUser] = useState(null);
-  const [permUser, setPermUser] = useState(null);
   const [notice, setNotice] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [busyKey, setBusyKey] = useState(null);
 
-  const list = useFetch(() => usersApi.list(page, 50), [page]);
+  // «العملاء» (Ahmed, 2026-12-23): customers only, filtered on
+  // the server before pagination so search/status/counts cover
+  // every customer, not just the fetched page. Employees live on
+  // the Employees page.
+  const list = useFetch(
+    () => usersApi.list(page, 50, { role: 'customer', status: statusFilter, search: search.trim() }),
+    [page, statusFilter, search],
+  );
   const cities = useFetch(() => locationsApi.cities(1, 100));
   const districts = useFetch(() => fetchAllDistricts());
   const { items, meta } = pageOf(list.data);
@@ -138,12 +157,7 @@ export default function Users() {
   const districtItems = pageOf(districts.data).items;
   const alignStart = lang === 'ar' ? 'right' : 'left';
 
-  const visible = useMemo(() => items.filter((u) => {
-    if (roleFilter && u.role !== roleFilter) return false;
-    if (statusFilter && u.status !== statusFilter) return false;
-    if (search && !`${u.full_name} ${u.phone}`.toLowerCase().includes(search.toLowerCase())) return false;
-    return true;
-  }), [items, roleFilter, statusFilter, search]);
+  const visible = items;
 
   const act = async (key, fn, okMsg) => {
     if (busyKey) return;
@@ -163,11 +177,11 @@ export default function Users() {
 
   return (
     <div>
-      <h1 className="page-title">{tr('المستخدمون', 'Users')}</h1>
+      <h1 className="page-title">{tr('العملاء', 'Customers')}</h1>
       <div className="page-sub">
         {tr(
-          'إدارة حسابات كل الأدوار: عملاء، موظفون، مدراء فروع، أمناء مخازن، موصّلون، سائقون، ومدراء نظام',
-          'Manage all user accounts across roles: customers, staff, branch managers, warehouse keepers, couriers, drivers, and admins',
+          'حسابات العملاء فقط. لا يستطيع أحد في هذه الواجهة تعديل بيانات عميل مهما كانت صلاحياته — العميل وحده يعدّل حسابه، وقبل تأكيد حسابه من مدير النظام فقط؛ فبعد التأكيد تُقفل بياناته عن التعديل. والموظفون (ومدراء النظام منهم) يُدارون من صفحة الموظفين.',
+          'Customer accounts only. Nobody in this console can edit a customer’s data, whatever their permissions — only the customer himself edits his account, and only before the system admin confirms it; after confirmation his data is locked against editing. Employees (system admins included) are managed on the Employees page.',
         )}
       </div>
 
@@ -176,17 +190,22 @@ export default function Users() {
 
       <div className="toolbar ui-list-toolbar">
         <Field label={tr('بحث بالاسم أو الهاتف', 'Search by Name or Phone')}>
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tr('ابحث…', 'Search…')} />
-        </Field>
-        <Field label={tr('الدور', 'Role')}>
-          <Select name="role" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} placeholder={tr('كل الأدوار', 'All Roles')} options={optionsFrom(ROLES, lang)} />
+          <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder={tr('ابحث عن عميل…', 'Search customers…')} />
         </Field>
         <Field label={tr('الحالة', 'Status')}>
-          <Select name="status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} placeholder={tr('كل الحالات', 'All Statuses')} options={optionsFrom(USER_STATUSES, lang)} />
+          <Select name="status" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} placeholder={tr('كل الحالات', 'All Statuses')} options={optionsFrom(USER_STATUSES, lang)} />
         </Field>
+        {(search || statusFilter) && (
+          <button type="button" className="btn" onClick={() => { setSearch(''); setStatusFilter(''); setPage(1); }}>
+            {tr('مسح البحث والفلترة', 'Clear Search & Filters')}
+          </button>
+        )}
+        <span className="hint" role="status">
+          {tr(`${meta?.total ?? visible.length} عميل`, `${meta?.total ?? visible.length} customers`)}
+        </span>
         {hasPermission('users.create') && (
           <button className="btn primary" onClick={() => setShowCreate(true)}>
-            {tr('+ مستخدم جديد', '+ New User')}
+            {tr('+ عميل جديد', '+ New Customer')}
           </button>
         )}
       </div>
@@ -194,7 +213,7 @@ export default function Users() {
       <div className="card">
         {list.loading && <Spinner />}
         <ErrorBox error={list.error} onRetry={list.reload} />
-        {!list.loading && visible.length === 0 && <Empty text={tr('لا يوجد مستخدمون مطابقون', 'No matching users')} />}
+        {!list.loading && visible.length === 0 && <Empty text={tr('لا يوجد عملاء مطابقون', 'No matching customers')} />}
         {visible.length > 0 && (
           <div className="table-wrap">
             <table className="tbl">
@@ -202,7 +221,6 @@ export default function Users() {
                 <tr>
                   <th>{tr('الاسم', 'Name')}</th>
                   <th>{tr('الهاتف', 'Phone')}</th>
-                  <th>{tr('الدور', 'Role')}</th>
                   <th>{tr('الحالة', 'Status')}</th>
                   <th>{tr('الهوية', 'ID')}</th>
                   <th>{tr('أُنشئ', 'Created')}</th>
@@ -216,19 +234,18 @@ export default function Users() {
                   <tr key={u.id}>
                     <td>{u.full_name}<ProtectedBadge target={u} /></td>
                     <td dir="ltr" style={{ textAlign: alignStart }}>{u.phone}</td>
-                    <td>{label(ROLES, u.role, lang)}</td>
                     <td><span className={`badge ${statusBadgeClass(u.status)}`}>{label(USER_STATUSES, u.status, lang)}</span></td>
                     <td>{label(IDENTITY_TYPES, u.identity_type, lang)} — {u.identity_number}</td>
                     <td>{fmtDate(u.created_at, lang)}</td>
                     <td>
                       <div className="btn-row">
                         {!blocked && <button className="btn small" onClick={() => setDetailUser(u)}>{tr('تفاصيل', 'Details')}</button>}
-                        {!blocked && canEditUsers && (
-                          <button className="btn small" onClick={() => setEditUser(u)}>{tr('تعديل', 'Edit')}</button>
-                        )}
-                        {!blocked && u.role !== 'customer' && canManagePermissions && (
-                          <button className="btn small" onClick={() => setPermUser(u)}>{tr('الصلاحيات', 'Permissions')}</button>
-                        )}
+                        {/* No edit button for a customer, for anyone:
+                            only the customer himself edits his data,
+                            and only before the system admin confirms
+                            his account (Ahmed, 2026-12-23).
+                            Activate/suspend/delete keep their own
+                            separate permissions. */}
                         {!blocked && canActivateUsers && (u.status !== 'active'
                           ? (
                             <button
@@ -262,22 +279,7 @@ export default function Users() {
         <CreateUserModal
           cities={cityItems}
           onClose={() => setShowCreate(false)}
-          onDone={(msg) => { setShowCreate(false); setNotice(msg || tr('تم إنشاء المستخدم بنجاح', 'User created successfully')); list.reload(); }}
-        />
-      )}
-      {editUser && (
-        <EditUserModal
-          user={editUser}
-          cities={cityItems}
-          onClose={() => setEditUser(null)}
-          onDone={(msg) => { setEditUser(null); setNotice(msg || tr('تم تحديث المستخدم بنجاح', 'User updated successfully')); list.reload(); }}
-        />
-      )}
-      {permUser && (
-        <UserPermissionsModal
-          user={permUser}
-          onClose={() => setPermUser(null)}
-          onDone={(msg) => { setPermUser(null); setNotice(msg); }}
+          onDone={(msg) => { setShowCreate(false); setNotice(msg || tr('تم إنشاء العميل بنجاح', 'Customer created successfully')); list.reload(); }}
         />
       )}
       {detailUser && (
@@ -287,7 +289,7 @@ export default function Users() {
           districts={districtItems}
           onClose={() => setDetailUser(null)}
           onChanged={() => list.reload()}
-          onEdit={(u) => { setDetailUser(null); setEditUser(u); }}
+          onEdit={null}
         />
       )}
     </div>
@@ -295,7 +297,7 @@ export default function Users() {
 }
 
 /* ------------------------------ Detail ------------------------------ */
-export function UserDetailModal({ userId, cities, districts, onClose, onChanged, onEdit }) {
+export function UserDetailModal({ userId, cities, districts, onClose, onChanged, onEdit, employee = null, employeeBranchName = null }) {
   const { lang, tr, locName } = useLang();
   const { user: viewer, canEditUsers, canActivateUsers, hasPermission } = useAuth();
   const detail = useFetch(() => usersApi.get(userId), [userId]);
@@ -308,6 +310,8 @@ export function UserDetailModal({ userId, cities, districts, onClose, onChanged,
   const alignStart = lang === 'ar' ? 'right' : 'left';
 
   const blocked = isProtectedFromViewer(user, viewer);
+  const isCustomer = user?.role === 'customer';
+  const detailTitle = isCustomer ? tr('تفاصيل العميل', 'Customer Details') : tr('تفاصيل الحساب', 'Account Details');
 
   const act = async (fn, okMsg) => {
     if (busy || blocked) return;
@@ -320,8 +324,12 @@ export function UserDetailModal({ userId, cities, districts, onClose, onChanged,
   const remove = async () => {
     if (busy || blocked) return;
     if (!window.confirm(tr(
-      `حذف المستخدم ${user.full_name} نهائياً؟ لا يمكن التراجع عن هذا الإجراء.`,
-      `Permanently delete user "${user.full_name}"? This action cannot be undone.`,
+      isCustomer
+        ? `حذف العميل ${user.full_name} نهائياً؟ لا يمكن التراجع عن هذا الإجراء.`
+        : `حذف حساب ${user.full_name} نهائياً؟ لا يمكن التراجع عن هذا الإجراء.`,
+      isCustomer
+        ? `Permanently delete customer "${user.full_name}"? This action cannot be undone.`
+        : `Permanently delete the account of "${user.full_name}"? This action cannot be undone.`,
     ))) return;
     setBusy(true); setActionError(null);
     try { await usersApi.remove(user.id); onChanged(); onClose(); }
@@ -349,7 +357,7 @@ export function UserDetailModal({ userId, cities, districts, onClose, onChanged,
   // this, and even if reached somehow, nothing of theirs renders.
   if (user && blocked) {
     return (
-      <Modal title={tr('تفاصيل المستخدم', 'User Details')} onClose={onClose} wide>
+      <Modal title={detailTitle} onClose={onClose} wide>
         <div className="btn-row">
           <button className="btn" onClick={onClose}>{tr('إغلاق', 'Close')}</button>
         </div>
@@ -358,7 +366,7 @@ export function UserDetailModal({ userId, cities, districts, onClose, onChanged,
   }
 
   return (
-    <Modal title={user ? `${tr('تفاصيل:', 'Details:')} ${user.full_name}` : tr('تفاصيل المستخدم', 'User Details')} onClose={onClose} wide>
+    <Modal title={user ? `${tr('تفاصيل:', 'Details:')} ${user.full_name}` : detailTitle} onClose={onClose} wide>
       {detail.loading && <Spinner />}
       <ErrorBox error={detail.error} onRetry={detail.reload} />
       {user && (
@@ -369,6 +377,12 @@ export function UserDetailModal({ userId, cities, districts, onClose, onChanged,
             <dt>{tr('الاسم الكامل', 'Full Name')}</dt><dd>{user.full_name}<ProtectedBadge target={user} /></dd>
             <dt>{tr('الهاتف', 'Phone')}</dt><dd dir="ltr" style={{ textAlign: alignStart }}>{user.phone}</dd>
             <dt>{tr('الدور', 'Role')}</dt><dd>{label(ROLES, user.role, lang)}</dd>
+            {employee && (<>
+              <dt>{tr('الوظيفة', 'Job Title')}</dt>
+              <dd>{employee.job?.name || (user.role === 'admin' ? tr('مدير نظام', 'System Admin') : '—')}</dd>
+              <dt>{tr('الفرع', 'Branch')}</dt>
+              <dd>{employeeBranchName || (employee.branch_id ? tr('فرع غير معروف', 'Unknown Branch') : '—')}</dd>
+            </>)}
             <dt>{tr('الحالة', 'Status')}</dt><dd><span className={`badge ${statusBadgeClass(user.status)}`}>{label(USER_STATUSES, user.status, lang)}</span><ProtectedBadge target={user} /></dd>
             <dt>{tr('الجنس', 'Gender')}</dt><dd>{label(GENDERS, user.gender, lang)}</dd>
             <dt>{tr('نوع الهوية', 'ID Type')}</dt><dd>{label(IDENTITY_TYPES, user.identity_type, lang)}</dd>
@@ -402,7 +416,7 @@ export function UserDetailModal({ userId, cities, districts, onClose, onChanged,
           </div>
 
           <div className="btn-row" style={{ marginTop: 16 }}>
-            {!blocked && canActivateUsers && (user.status !== 'active'
+            {!blocked && String(user.id) !== String(viewer?.id) && canActivateUsers && (user.status !== 'active'
               ? (
                 <button className="btn teal" disabled={busy} onClick={() => act(() => usersApi.activate(user.id), tr(`تم تفعيل حساب ${user.full_name}`, `Activated account for ${user.full_name}`))}>
                   {tr('تفعيل الحساب', 'Activate Account')}
@@ -412,11 +426,11 @@ export function UserDetailModal({ userId, cities, districts, onClose, onChanged,
                   {tr('إيقاف الحساب', 'Suspend Account')}
                 </button>
               ))}
-            {!blocked && canEditUsers && (
+            {!blocked && canEditUsers && onEdit && !cannotEditCustomer(user) && (
               <button className="btn" disabled={busy} onClick={() => onEdit(user)}>{tr('تعديل', 'Edit')}</button>
             )}
-            {!blocked && hasPermission('users.delete') && (
-              <button className="btn danger" disabled={busy} onClick={remove}>{tr('حذف المستخدم', 'Delete User')}</button>
+            {!blocked && String(user.id) !== String(viewer?.id) && hasPermission('users.delete') && (
+              <button className="btn danger" disabled={busy} onClick={remove}>{isCustomer ? tr('حذف العميل', 'Delete Customer') : tr('حذف الحساب', 'Delete Account')}</button>
             )}
             <button className="btn" onClick={onClose}>{tr('إغلاق', 'Close')}</button>
           </div>
@@ -460,7 +474,11 @@ function AddressFields({ address, setAddress, cities, errors }) {
   );
 }
 
-/* ------------------------------ Create ------------------------------ */
+/* ------------------------------ Create customer ------------------------------ */
+// Creating a customer account stays available (Ahmed's rule is
+// about EDITING customer personal data). Staff accounts are
+// created from the Employees page, so there is no role picker
+// here any more — this form always creates a customer.
 function CreateUserModal({ cities, onClose, onDone }) {
   const { lang, tr } = useLang();
   const [form, setForm] = useState({
@@ -514,15 +532,11 @@ function CreateUserModal({ cities, onClose, onDone }) {
       }
       const res = await usersApi.create(payload);
       const created = res.user || res.data?.user || res;
-      if (form.role === 'customer') {
-        try {
-          await saveCustomerAddress(created, address);
-          onDone();
-        } catch (addrErr) {
-          onDone(tr(`تم إنشاء المستخدم، لكن تعذّر حفظ عنوانه: ${addrErr.message}`, `User created, but saving address failed: ${addrErr.message}`));
-        }
-      } else {
+      try {
+        await saveCustomerAddress(created, address);
         onDone();
+      } catch (addrErr) {
+        onDone(tr(`تم إنشاء العميل، لكن تعذّر حفظ عنوانه: ${addrErr.message}`, `Customer created, but saving address failed: ${addrErr.message}`));
       }
     } catch (err) {
       setErrors(err.errors || null);
@@ -533,13 +547,10 @@ function CreateUserModal({ cities, onClose, onDone }) {
   };
 
   return (
-    <Modal title={tr('مستخدم جديد', 'New User')} onClose={onClose} wide>
+    <Modal title={tr('عميل جديد', 'New Customer')} onClose={onClose} wide>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
         <div className="form-grid">
-          <Field label={tr('الدور', 'Role')} name="role" errors={errors} hint={tr('اختر الدور أولاً — الحقول أسفله تختلف حسب الدور', 'Choose the role first — the fields below differ by role')}>
-            <Select name="role" value={form.role} onChange={set('role')} options={optionsFrom(ROLES, lang)} />
-          </Field>
           <Field label={tr('الاسم الكامل', 'Full Name')} name="full_name" errors={errors}><input name="full_name" value={form.full_name} onChange={set('full_name')} required /></Field>
           <Field label={tr('رقم الهاتف', 'Phone Number')} name="phone" errors={errors}><input name="phone" value={form.phone} onChange={set('phone')} required /></Field>
           <Field label={tr('كلمة المرور', 'Password')} name="password" errors={errors}><PasswordInput name="password" value={form.password} onChange={set('password')} autoComplete="new-password" required /></Field>
@@ -561,13 +572,11 @@ function CreateUserModal({ cities, onClose, onDone }) {
           <Field label={tr('صورة الهوية (الوجه الخلفي)', 'ID Image (Back)')} name="identity_back_image" errors={errors}>
             <IdentityUpload name="identity_back_image" file={back} onChange={setBack} />
           </Field>
-          {form.role === 'customer' && (
-            <AddressFields address={address} setAddress={setAddress} cities={cities} errors={errors} />
-          )}
+          <AddressFields address={address} setAddress={setAddress} cities={cities} errors={errors} />
         </div>
         <div className="btn-row" style={{ marginTop: 8 }}>
           <button className="btn primary" disabled={busy || !canSave}>
-            {busy ? tr('جارٍ الإنشاء…', 'Creating…') : tr('إنشاء المستخدم', 'Create User')}
+            {busy ? tr('جارٍ الإنشاء…', 'Creating…') : tr('إنشاء العميل', 'Create Customer')}
           </button>
           <button type="button" className="btn" onClick={onClose}>{tr('إلغاء', 'Cancel')}</button>
         </div>
@@ -627,7 +636,7 @@ export function EditUserModal({ user, cities, onClose, onDone }) {
   });
 
   // Payload rules: status is sent only with the separate
-  // «تفعيل/إيقاف المستخدمين» permission, so editing a user can
+  // «تفعيل/إيقاف الحسابات» permission, so editing an account can
   // never activate/suspend them without that permission.
   const bodyFromForm = () => {
     const body = { ...form };
@@ -691,9 +700,25 @@ export function EditUserModal({ user, cities, onClose, onDone }) {
     }
   };
 
+  if (cannotEditCustomer(user)) {
+    return (
+      <Modal title={tr('تعديل العميل', 'Edit Customer')} onClose={onClose} wide>
+        <div className="alert error" role="alert">
+          {tr(
+            'لا يستطيع أحد تعديل بيانات العميل إلا العميل نفسه، ولا يستطيع العميل نفسه تعديل حسابه إلا قبل تأكيد حسابه من مدير النظام؛ فبعد التأكيد تُقفل بياناته عن التعديل. بيانات الموظفين (ومدراء النظام منهم) تُعدّل من صفحة الموظفين.',
+            'Nobody can edit a customer’s data except the customer himself, and even he may edit his account only before the system admin confirms it; after confirmation his data is locked against editing. Employee data (system admins included) is edited from the Employees page.',
+          )}
+        </div>
+        <div className="btn-row">
+          <button type="button" className="btn" onClick={onClose}>{tr('إغلاق', 'Close')}</button>
+        </div>
+      </Modal>
+    );
+  }
+
   if (blocked) {
     return (
-      <Modal title={tr('تعديل المستخدم', 'Edit User')} onClose={onClose} wide>
+      <Modal title={tr('تعديل الحساب', 'Edit Account')} onClose={onClose} wide>
         <div className="btn-row">
           <button type="button" className="btn" onClick={onClose}>{tr('إغلاق', 'Close')}</button>
         </div>
@@ -713,7 +738,7 @@ export function EditUserModal({ user, cities, onClose, onDone }) {
           <Field label={tr('كلمة مرور جديدة (اختياري)', 'New Password (Optional)')} name="password" errors={errors}>
             <PasswordInput name="password" value={form.password} onChange={set('password')} autoComplete="new-password" placeholder={tr('اتركها فارغة للإبقاء على الحالية', 'Leave blank to keep current password')} />
           </Field>
-          <Field label={tr('الحالة', 'Status')} name="status" errors={errors} hint={!canActivateUsers ? tr('تفعيل الحساب أو إيقافه يحتاج صلاحية «تفعيل/إيقاف المستخدمين».', 'Activating or suspending needs the "Activate/Suspend Users" permission.') : undefined}><Select name="status" value={form.status} onChange={set('status')} disabled={!canActivateUsers} options={optionsFrom(USER_STATUSES, lang)} /></Field>
+          <Field label={tr('الحالة', 'Status')} name="status" errors={errors} hint={!canActivateUsers ? tr('تفعيل الحساب أو إيقافه يحتاج صلاحية «تفعيل/إيقاف الحسابات».', 'Activating or suspending needs the "Activate/Suspend Accounts" permission.') : undefined}><Select name="status" value={form.status} onChange={set('status')} disabled={!canActivateUsers} options={optionsFrom(USER_STATUSES, lang)} /></Field>
           <Field label={tr('الجنس', 'Gender')} name="gender" errors={errors}><Select name="gender" value={form.gender} onChange={set('gender')} options={optionsFrom(GENDERS, lang)} /></Field>
           <Field label={tr('نوع الهوية', 'ID Type')} name="identity_type" errors={errors}><Select name="identity_type" value={form.identity_type} onChange={set('identity_type')} options={optionsFrom(IDENTITY_TYPES, lang)} /></Field>
           <Field label={tr('رقم الهوية', 'ID Number')} name="identity_number" errors={errors}><input name="identity_number" value={form.identity_number} onChange={set('identity_number')} /></Field>

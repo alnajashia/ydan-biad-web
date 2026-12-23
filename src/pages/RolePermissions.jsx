@@ -129,8 +129,8 @@ export default function RolePermissions() {
       <h1 className="page-title">{tr('الصلاحيات الافتراضية لكل دور', 'Default Permissions by Role')}</h1>
       <div className="page-sub">
         {tr(
-          'اختر الدور ثم حدّد ما يستطيع أصحابه فعله افتراضياً. التخصيص الخاص بموظف أو وظيفة يتقدم على هذه الافتراضيات، والمنع الصريح يتقدم على كل منح. مدير النظام لا يظهر هنا لأن صلاحياته تُمنح أو تُمنع عنه شخصياً من صفحة المستخدمين.',
-          'Pick a role and set what its members can do by default. Per-employee or per-job overrides take precedence, and an explicit deny beats every grant. The system admin is not listed because his permissions are granted or denied personally from the Users page.',
+          'اختر الدور ثم حدّد ما يستطيع أصحابه فعله افتراضياً. التخصيص الخاص بموظف أو وظيفة يتقدم على هذه الافتراضيات، والمنع الصريح يتقدم على كل منح. صلاحيات الموظف الشخصية تُضبط من صفحة الموظفين، ومدير النظام لا يظهر هنا لأن صلاحياته تُمنح أو تُمنع عنه شخصياً.',
+          'Pick a role and set what its members can do by default. Per-employee or per-job overrides take precedence, and an explicit deny beats every grant. An employee’s personal permissions are set from the Employees page, and the system admin is not listed because his permissions are granted or denied personally.',
         )}
       </div>
 
