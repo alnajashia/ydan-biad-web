@@ -20,7 +20,7 @@ export default function EmployeeConsole() {
 
   const { branch, branchId, branchName } = useMyBranch();
   const list = useFetch(
-    () => employeeApi.searchShipments({ q: qApplied || undefined, status: status || undefined, page }),
+    () => employeeApi.searchShipments({ search: qApplied || undefined, status: status || undefined, page }),
     [qApplied, status, page],
   );
   const { items, meta } = pageOf(list.data);

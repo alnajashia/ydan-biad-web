@@ -18,7 +18,7 @@ export default function ReceiveShipment() {
   const [selectedId, setSelectedId] = useState(null);
 
   const search = useFetch(
-    () => (qApplied ? employeeApi.searchShipments({ q: qApplied, per_page: 10 }) : Promise.resolve(null)),
+    () => (qApplied ? employeeApi.searchShipments({ search: qApplied, per_page: 10 }) : Promise.resolve(null)),
     [qApplied],
   );
   const { items } = pageOf(search.data);
