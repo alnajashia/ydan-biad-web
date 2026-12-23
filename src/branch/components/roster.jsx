@@ -3,6 +3,7 @@ import { rostersApi } from '../api/endpoints';
 import { Field, Select } from './ui';
 import { currentUiLang, localizeApiMessage } from '../utils/apiErrors';
 import { VEHICLE_TYPES, label } from '../utils/labels';
+import { isSystemAdminEmployee } from '../../utils/labels';
 
 // Human pickers for couriers / drivers / vehicles.
 //
@@ -16,13 +17,18 @@ import { VEHICLE_TYPES, label } from '../utils/labels';
 
 export function useCouriers() {
   const q = useFetch(() => rostersApi.couriers(), []);
-  const couriers = q.data?.couriers || q.data?.data || [];
+  // A system admin is an employee, but never a courier/driver:
+  // defensively drop him if a roster payload ever carries him
+  // (role/job fields), whatever the server roster returns.
+  const couriers = (q.data?.couriers || q.data?.data || [])
+    .filter((c) => !isSystemAdminEmployee(c));
   return { couriers, loading: q.loading, error: q.error, reload: q.reload };
 }
 
 export function useDrivers() {
   const q = useFetch(() => rostersApi.drivers(), []);
-  const drivers = q.data?.drivers || q.data?.data || [];
+  const drivers = (q.data?.drivers || q.data?.data || [])
+    .filter((d) => !isSystemAdminEmployee(d));
   return { drivers, loading: q.loading, error: q.error, reload: q.reload };
 }
 

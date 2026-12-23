@@ -288,3 +288,34 @@ export function statusBadgeClass(status) {
     default: return 'gray';
   }
 }
+
+// ---------- Job titles («مدير نظام» is an employee job) ----------
+// Ahmed (2026-12-23): «دار حسابات النظام في واجهة الموظفين باعتبار
+// ان مدير النظام يعتبر احد الموظفين» — a system admin is one of the
+// employees: an employee record with job «مدير نظام», account role
+// admin, branch optional. Job names are compared the way a person
+// reads them («موصّل» = «موصل», «أمين» = «امين»).
+export function normalizeJobName(name) {
+  return String(name || '')
+    .trim()
+    .replace(/[ً-ٰٟـ]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/\s+/g, ' ');
+}
+
+export const SYSTEM_ADMIN_JOB_NAME = 'مدير نظام';
+
+export function isSystemAdminJobName(name) {
+  return normalizeJobName(name) === normalizeJobName(SYSTEM_ADMIN_JOB_NAME);
+}
+
+// An employee row is a system admin by its job (source of truth) or,
+// defensively, by its embedded account role — either signal means
+// «manage him on the Employees page, nowhere else».
+export function isSystemAdminEmployee(emp) {
+  if (!emp) return false;
+  return isSystemAdminJobName(emp.job?.name || emp.job_name || emp.job_title)
+    || emp.user?.role === 'admin' || emp.role === 'admin';
+}

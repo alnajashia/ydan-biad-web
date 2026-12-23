@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useFetch, pageOf } from '../hooks/useFetch';
-import { fetchAllDistricts, fetchAllEmployees, locationsApi } from '../api/endpoints';
+import { fetchAllBranches, fetchAllDistricts, fetchAllEmployees, locationsApi } from '../api/endpoints';
 import { Empty, ErrorBox, Field, Modal, Select, Spinner, optionsFrom, optionsFromList } from '../components/ui';
 import { useLang } from '../i18n/LanguageContext';
 import MapPicker from '../components/MapPicker';
@@ -8,7 +8,7 @@ import {
   BRANCH_STATUSES, DEFAULT_SHIPMENT_PERMISSIONS, SHIPMENT_PERMISSION_ACTIONS,
   SHIPMENT_PERMISSION_SCOPES, fmtMoney, label, normalizeShipmentPermissions,
   actionDescription, scopeDescription, shipmentPermissionSummary, shipmentPermissionsEqual,
-  statusBadgeClass,
+  isSystemAdminEmployee, normalizeJobName, statusBadgeClass,
 } from '../utils/labels';
 import { changed, filled } from '../utils/formState';
 import { useAuth } from '../auth/AuthContext';
@@ -206,7 +206,7 @@ function ShipmentPermissionsMatrix({ value, onChange }) {
 function BranchesTab() {
   const { lang, tr, locName } = useLang();
   const { hasPermission } = useAuth();
-  const list = useFetch(() => locationsApi.branches(1, 100));
+  const list = useFetch(() => fetchAllBranches());
   const cities = useCities();
   const districts = useFetch(() => fetchAllDistricts());
   // Manager names come from each employee's embedded user; matching
@@ -323,6 +323,7 @@ function BranchesTab() {
       {form !== null && (
         <BranchForm
           branch={form.id ? form : null}
+          branches={pageOf(list.data).items}
           cities={cities.items}
           employees={pageOf(employees.data).items}
           empName={empName}
@@ -387,16 +388,8 @@ function BranchShipmentPermissionsForm({ branch, onClose, onDone }) {
   );
 }
 
-// Job names compared the way a person reads them («موصّل» = «موصل»).
-const normalizeJobName = (name) => String(name || '')
-  .trim()
-  .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
-  .replace(/[أإآ]/g, 'ا')
-  .replace(/ى/g, 'ي')
-  .replace(/ة/g, 'ه')
-  .replace(/\s+/g, ' ');
 
-function BranchForm({ branch, cities, employees, empName, onClose, onDone }) {
+function BranchForm({ branch, branches = [], cities, employees, empName, onClose, onDone }) {
   const { lang, tr, locName } = useLang();
   const [initialForm] = useState(() => ({
     name: branch?.name || '',
@@ -430,18 +423,41 @@ function BranchForm({ branch, cities, employees, empName, onClose, onDone }) {
     && chosenCity?.delivery_price == null
     && chosenDistrict?.delivery_price == null;
 
-  // Grey until ready: edit = any field (incl. the permissions
-  // matrix and the map pin) changed; create = name and city filled
-  // (district, manager, map and address are optional).
+  // Grey until ready (Ahmed, 2026-12-23): a branch MUST belong to a
+  // city AND a district — neither is optional, on create or edit.
+  // Create = name, city and district filled; edit = something
+  // changed AND city and district both chosen (an existing branch
+  // with no district cannot be saved at all until one is picked).
+  // Manager, map and address stay optional.
   const { shipment_permissions: _initialPerms, ...initialScalars } = initialForm;
   const { shipment_permissions: _currentPerms, ...currentScalars } = f;
   const dirty = changed(initialScalars, currentScalars)
     || !shipmentPermissionsEqual(normalizeShipmentPermissions(f.shipment_permissions), initialForm.shipment_permissions);
-  const canSave = branch ? dirty : filled(f.name, f.city_id);
+  // One branch per district only (Ahmed, 2026-12-23): warn
+  // BEFORE saving when the chosen district already has another
+  // branch — any status counts, the branch being edited keeping
+  // its own district is fine. The server refuses the same case
+  // with its own Arabic message under the district field.
+  const occupyingBranch = f.district_id
+    ? branches.find((b) => b.district_id === Number(f.district_id) && b.id !== branch?.id)
+    : null;
+  const districtOccupied = Boolean(occupyingBranch)
+    && Number(f.district_id) !== Number(branch?.district_id || 0);
+  const canSave = filled(f.name, f.city_id, f.district_id)
+    && (branch ? dirty : true) && !districtOccupied;
+  // Existing branch opened for editing without a city/district
+  // (created before the rule): say plainly that choosing both is
+  // required to save. The list still shows such a branch with «—».
+  const missingPlace = Boolean(branch) && (!f.city_id || !f.district_id);
+  const currentManagerIsSystemAdmin = Boolean(branch?.manager_employee_id)
+    && isSystemAdminEmployee(employees.find((emp) => emp.id === branch.manager_employee_id));
 
   const submit = async (e) => {
     e.preventDefault();
-    if (busy) return;
+    // Same gate as the save button, so no path (Enter key included)
+    // saves a branch without a city and district, or into an
+    // occupied district.
+    if (busy || !canSave) return;
     setBusy(true); setError(null); setErrors(null);
     const body = {
       name: f.name,
@@ -450,7 +466,7 @@ function BranchForm({ branch, cities, employees, empName, onClose, onDone }) {
       address_details: f.address_details || null,
       latitude: f.latitude === '' ? null : Number(f.latitude),
       longitude: f.longitude === '' ? null : Number(f.longitude),
-      district_id: f.district_id === '' ? null : Number(f.district_id),
+      district_id: Number(f.district_id),
       manager_employee_id: f.manager_employee_id === '' ? null : Number(f.manager_employee_id),
     };
     try {
@@ -491,6 +507,22 @@ function BranchForm({ branch, cities, employees, empName, onClose, onDone }) {
     <Modal title={branch ? `${tr('تعديل فرع:', 'Edit Branch:')} ${branch.name}` : tr('فرع جديد', 'New Branch')} onClose={onClose} wide>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
+        {missingPlace && (
+          <div className="alert error" role="alert">
+            {tr(
+              'هذا الفرع بلا مدينة أو مديرية محددة، وكل فرع يجب أن ينتمي إلى مدينة ومديرية. اختر المدينة والمديرية أولاً — لن تستطيع حفظ أي تعديل على هذا الفرع قبل اختيارهما.',
+              'This branch has no city or district set, and every branch must belong to a city and a district. Choose the city and district first — no change to this branch can be saved before both are chosen.',
+            )}
+          </div>
+        )}
+        {districtOccupied && (
+          <div className="alert error" role="alert">
+            {tr(
+              `مديرية «${locName(chosenDistrict, '')}» فيها فرع قائم بالفعل هو «${occupyingBranch.name}»، ولا يمكن أن يكون في المديرية الواحدة أكثر من فرع واحد. اختر مديرية أخرى لا فرع فيها.`,
+              `The district "${locName(chosenDistrict, '')}" already has a branch, "${occupyingBranch.name}". A district can have only one branch — choose a district with no branch.`,
+            )}
+          </div>
+        )}
         {noDeliveryPrice && (
           <div className="alert info">
             {tr('لا يوجد سعر توصيل لهذه المدينة/المديرية — سيُعتمد سعر التوصيل صفر حتى يُدخل سعر للمديرية أو المدينة.',
@@ -504,25 +536,40 @@ function BranchForm({ branch, cities, employees, empName, onClose, onDone }) {
           <Field label={tr('الحالة', 'Status')} name="status" errors={errors}>
             <Select name="status" value={f.status} onChange={set('status')} options={optionsFrom(BRANCH_STATUSES, lang)} />
           </Field>
-          <Field label={tr('المدينة', 'City')} name="city_id" errors={errors}>
-            <Select name="city_id" value={f.city_id} onChange={set('city_id')} placeholder={tr('اختر المدينة…', 'Select city…')} options={optionsFromList(cities, 'id', (c) => locName(c))} />
+          <Field label={tr('المدينة', 'City')} name="city_id" errors={errors}
+            hint={tr('إجبارية — كل فرع ينتمي إلى مدينة ومديرية.', 'Required — every branch belongs to a city and a district.')}>
+            <Select name="city_id" value={f.city_id} onChange={set('city_id')} required placeholder={tr('اختر المدينة…', 'Select city…')} options={optionsFromList(cities, 'id', (c) => locName(c))} />
           </Field>
-          <Field label={tr('المديرية (اختياري)', 'District (Optional)')} name="district_id" errors={errors}>
-            <Select name="district_id" value={f.district_id} onChange={set('district_id')} placeholder={tr('بدون مديرية محددة', 'No specific district')} options={optionsFromList(cityDistricts, 'id', (d) => locName(d))} />
+          <Field label={tr('المديرية', 'District')} name="district_id" errors={errors}
+            hint={!f.city_id
+              ? tr('إجبارية — اختر المدينة أولاً، ثم اختر مديرية منها لا فرع فيها.', 'Required — choose the city first, then a district in it that has no branch.')
+              : tr('إجبارية — مديرية واحدة لكل فرع، وفرع واحد فقط في المديرية.', 'Required — one district per branch, and only one branch per district.')}>
+            <Select name="district_id" value={f.district_id} onChange={set('district_id')} required disabled={!f.city_id} placeholder={f.city_id ? tr('اختر المديرية…', 'Select district…') : tr('اختر المدينة أولاً…', 'Choose the city first…')} options={optionsFromList(cityDistricts, 'id', (d) => {
+              const occupant = branches.find((b) => b.district_id === d.id && b.id !== branch?.id);
+              return occupant
+                ? `${locName(d)} — ${tr(`فيها فرع: ${occupant.name}`, `has branch: ${occupant.name}`)}`
+                : locName(d);
+            })} />
           </Field>
-          <Field label={tr('مدير الفرع', 'Branch Manager')} name="manager_employee_id" errors={errors}>
-            {/* Only branch managers — offering every employee put
-                couriers in this list (Ahmed, 2026-12-22). The current
-                manager stays listed so editing never drops him. */}
+          <Field label={tr('مدير الفرع', 'Branch Manager')} name="manager_employee_id" errors={errors}
+            hint={currentManagerIsSystemAdmin
+              ? tr('مدير هذا الفرع الحالي مدير نظام، ومدير النظام لا يكون مدير فرع — اختر موظفاً وظيفته «مدير فرع» أو اتركه «بدون مدير».', 'This branch’s current manager is a system admin, and a system admin is not a branch manager — pick an employee whose job is “Branch Manager”, or leave it “No manager”.')
+              : undefined}>
+            {/* Only «مدير فرع» job holders — offering every employee
+                put couriers in this list (Ahmed, 2026-12-22), and a
+                system admin (an employee since 2026-12-23) must
+                never appear here either. The current manager stays
+                listed so editing never drops him — unless he is a
+                system admin, who is excluded with the hint above. */}
             <Select
               name="manager_employee_id"
               value={f.manager_employee_id}
               onChange={set('manager_employee_id')}
               placeholder={tr('بدون مدير', 'No manager')}
               options={optionsFromList(
-                employees.filter((emp) => (branch?.manager_employee_id && emp.id === branch.manager_employee_id)
-                  || emp.user?.role === 'branch_manager'
-                  || normalizeJobName(emp.job?.name || emp.job_title) === 'مدير فرع'),
+                employees.filter((emp) => !isSystemAdminEmployee(emp)
+                  && ((branch?.manager_employee_id && emp.id === branch.manager_employee_id)
+                    || normalizeJobName(emp.job?.name || emp.job_title) === normalizeJobName('مدير فرع'))),
                 'id',
                 (emp) => empName(emp.id),
               )}

@@ -14,7 +14,10 @@ export const authApi = {
 
 // ---------- admin: users / employees ----------
 export const usersApi = {
-  list: (page = 1, perPage = 50) => api(`/users${qs({ page, per_page: perPage })}`),
+  // Optional server-side filters ({ role, status, search }): the
+  // admin «العملاء» page lists role=customer across every page.
+  // No filters = the full account list (employees account picker).
+  list: (page = 1, perPage = 50, filters = {}) => api(`/users${qs({ page, per_page: perPage, ...filters })}`),
   get: (id) => api(`/users/${id}`),
   create: (payload) => api('/users', payload instanceof FormData ? { method: 'POST', form: payload } : { method: 'POST', body: payload }),
   update: (id, body) => api(`/users/${id}`, { method: 'PATCH', body }),
@@ -112,6 +115,12 @@ async function fetchAllPages(listFn) {
 
 export const fetchAllUsers = () => fetchAllPages(usersApi.list);
 export const fetchAllEmployees = () => fetchAllPages(employeesApi.list);
+export const fetchAllBranches = () => fetchAllPages(locationsApi.branches);
+// Same first-page trap for the job/branch pickers and filters on the
+// Employees page: «مدير نظام» must be offered/filterable even if the
+// jobs or branches list ever grows past one page.
+export const fetchAllJobs = () => fetchAllPages(jobsApi.list);
+export const fetchAllCities = () => fetchAllPages(locationsApi.cities);
 
 // Districts are capped at 100 rows/page server-side (333 rows total),
 // so any display that needs names from any city must page through

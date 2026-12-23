@@ -3,14 +3,14 @@ import { uploadIdentityPairDirect } from '../utils/directUpload';
 import { useMemo, useState } from 'react';
 import { UserPlus } from 'lucide-react';
 import { useFetch, pageOf } from '../hooks/useFetch';
-import { employeesApi, fetchAllDistricts, fetchAllEmployees, fetchAllUsers, jobsApi, locationsApi, usersApi } from '../api/endpoints';
+import { employeesApi, fetchAllBranches, fetchAllCities, fetchAllDistricts, fetchAllEmployees, fetchAllJobs, fetchAllUsers, usersApi } from '../api/endpoints';
 import { UserPermissionsModal } from './UserPermissions';
 import {
   EditUserModal, ProtectedBadge, ProtectionSwitch, UserDetailModal,
 } from './Users';
 import { isProtectedFromViewer, isProtectedUser } from '../utils/permissions';
 import { protectionRefusalMessage } from '../utils/apiErrors';
-import { GENDERS, IDENTITY_TYPES, USER_STATUSES, label, statusBadgeClass } from '../utils/labels';
+import { GENDERS, IDENTITY_TYPES, USER_STATUSES, isSystemAdminEmployee, isSystemAdminJobName, label, statusBadgeClass } from '../utils/labels';
 import { DatePicker, IdentityUpload, PasswordInput } from '../components/fields';
 import { Empty, ErrorBox, Field, Modal, Select, Spinner, optionsFromList } from '../components/ui';
 import { useLang } from '../i18n/LanguageContext';
@@ -24,13 +24,14 @@ export default function Employees() {
   const [editing, setEditing] = useState(null);
   const [notice, setNotice] = useState(null);
   const [actionError, setActionError] = useState(null);
-  const [detailUser, setDetailUser] = useState(null);
+  const [detailEmp, setDetailEmp] = useState(null);
   const [editUser, setEditUser] = useState(null);
   const [permUser, setPermUser] = useState(null);
   const [busyKey, setBusyKey] = useState(null);
   const [search, setSearch] = useState('');
   const [jobFilter, setJobFilter] = useState('');
   const [branchFilter, setBranchFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
 
   const list = useFetch(() => fetchAllEmployees());
   // Only for the create form's «pick an existing account» dropdown.
@@ -39,13 +40,27 @@ export default function Employees() {
   // matching against a users page rendered older staff as
   // «مستخدم غير معروف» once total accounts passed 100.
   const users = useFetch(() => fetchAllUsers());
-  const branches = useFetch(() => locationsApi.branches(1, 100));
-  const jobs = useFetch(() => jobsApi.list(1, 100));
-  const cities = useFetch(() => locationsApi.cities(1, 100));
+  // Every page, never just the first 100: a branch/job past page one
+  // would vanish from the filters and the form pickers.
+  const branches = useFetch(() => fetchAllBranches());
+  const jobs = useFetch(() => fetchAllJobs());
+  const cities = useFetch(() => fetchAllCities());
   const districts = useFetch(() => fetchAllDistricts());
 
   const { items } = pageOf(list.data);
   const jobItems = pageOf(jobs.data).items;
+  // Filter options = the jobs catalog plus any job actually carried
+  // by a listed employee (so «مدير نظام» stays filterable even if
+  // the catalog endpoint ever lags the employee rows).
+  const jobFilterOptions = useMemo(() => {
+    const byId = new Map(jobItems.map((j) => [String(j.id), j]));
+    items.forEach((emp) => {
+      if (emp.job_id != null && emp.job?.name && !byId.has(String(emp.job_id))) {
+        byId.set(String(emp.job_id), { id: emp.job_id, name: emp.job.name });
+      }
+    });
+    return [...byId.values()];
+  }, [jobItems, items]);
   const branchById = useMemo(() => {
     const m = new Map();
     pageOf(branches.data).items.forEach((b) => m.set(b.id, b));
@@ -59,13 +74,17 @@ export default function Employees() {
     return items.filter((emp) => {
       const u = emp.user;
       if (jobFilter && String(emp.job_id) !== jobFilter) return false;
-      if (branchFilter && String(emp.branch_id) !== branchFilter) return false;
+      // «بدون فرع»: system admins may have no branch at all.
+      if (branchFilter === 'none' && emp.branch_id) return false;
+      if (branchFilter && branchFilter !== 'none' && String(emp.branch_id) !== branchFilter) return false;
+      if (statusFilter && u?.status !== statusFilter) return false;
       if (!q) return true;
-      return [u?.full_name, u?.phone, emp.job?.name, emp.employee_number,
+      return [u?.full_name, u?.phone, emp.job?.name,
+        isSystemAdminEmployee(emp) ? 'مدير نظام' : '', emp.employee_number,
         emp.branch?.name || branchById.get(emp.branch_id)?.name]
         .some((v) => String(v || '').toLowerCase().includes(q));
     });
-  }, [items, search, jobFilter, branchFilter, branchById]);
+  }, [items, search, jobFilter, branchFilter, statusFilter, branchById]);
 
   const act = async (key, fn, msg) => {
     if (busyKey) return;
@@ -94,7 +113,7 @@ export default function Employees() {
     <div>
       <h1 className="page-title">{tr('الموظفون', 'Employees')}</h1>
       <div className="page-sub">
-        {tr('ملفات موظفي الفروع المرتبطة بحسابات المستخدمين (حساب واحد لكل موظف)', 'Branch employee profiles linked 1:1 with user accounts')}
+        {tr('كل الموظفين وحساباتهم (حساب واحد لكل موظف)، ومدراء النظام منهم: وظيفتهم «مدير نظام» وقد لا يكون لهم فرع، وحساباتهم تُدار من هنا. العملاء في صفحة العملاء، ولا يستطيع أحد تعديل بيانات عميل إلا العميل نفسه وقبل تأكيد حسابه من مدير النظام فقط؛ فبعد التأكيد تُقفل بياناته عن التعديل.', 'All employees and their accounts (one account each), system admins included: their job is “System Admin”, they may have no branch, and their accounts are managed here. Customers are on the Customers page, and nobody can edit a customer’s data except the customer himself, and only before the system admin confirms his account; after confirmation his data is locked against editing.')}
       </div>
 
       {notice && <div className="alert ok">{notice}</div>}
@@ -112,18 +131,26 @@ export default function Employees() {
           <label htmlFor="admin-employee-job-filter">{tr('الوظيفة', 'Job Title')}</label>
           <select id="admin-employee-job-filter" value={jobFilter} onChange={(e) => setJobFilter(e.target.value)}>
             <option value="">{tr('كل الوظائف', 'All Jobs')}</option>
-            {jobItems.map((j) => <option key={j.id} value={j.id}>{j.name}</option>)}
+            {jobFilterOptions.map((j) => <option key={j.id} value={j.id}>{j.name}</option>)}
           </select>
         </div>
         <div className="field">
           <label htmlFor="admin-employee-branch-filter">{tr('الفرع', 'Branch')}</label>
           <select id="admin-employee-branch-filter" value={branchFilter} onChange={(e) => setBranchFilter(e.target.value)}>
             <option value="">{tr('كل الفروع', 'All Branches')}</option>
+            <option value="none">{tr('بدون فرع (مدراء النظام)', 'No Branch (System Admins)')}</option>
             {pageOf(branches.data).items.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
         </div>
-        {(search || jobFilter || branchFilter) && (
-          <button type="button" className="btn" onClick={() => { setSearch(''); setJobFilter(''); setBranchFilter(''); }}>
+        <div className="field">
+          <label htmlFor="admin-employee-status-filter">{tr('حالة الحساب', 'Account Status')}</label>
+          <select id="admin-employee-status-filter" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="">{tr('كل الحالات', 'All Statuses')}</option>
+            {Object.keys(USER_STATUSES).map((st) => <option key={st} value={st}>{label(USER_STATUSES, st, lang)}</option>)}
+          </select>
+        </div>
+        {(search || jobFilter || branchFilter || statusFilter) && (
+          <button type="button" className="btn" onClick={() => { setSearch(''); setJobFilter(''); setBranchFilter(''); setStatusFilter(''); }}>
             {tr('مسح البحث والفلترة', 'Clear Search & Filters')}
           </button>
         )}
@@ -165,15 +192,15 @@ export default function Employees() {
                     || isProtectedFromViewer({ user_id: emp.user_id, is_protected: emp.is_protected }, viewer);
                   return (
                     <tr key={emp.id}>
-                      <td>{u?.full_name || tr('مستخدم غير معروف', 'Unknown User')}<ProtectedBadge target={u || emp} /></td>
+                      <td>{u?.full_name || tr('موظف غير معروف', 'Unknown Employee')}<ProtectedBadge target={u || emp} /></td>
                       <td dir="ltr" style={{ textAlign: alignStart }}>{u?.phone || '—'}</td>
                       <td>{emp.branch?.name || branchById.get(emp.branch_id)?.name || (emp.branch_id ? tr('فرع غير معروف', 'Unknown Branch') : '—')}</td>
-                      <td>{emp.job?.name || '—'}</td>
+                      <td>{emp.job?.name || (isSystemAdminEmployee(emp) ? tr('مدير نظام', 'System Admin') : '—')}</td>
                       <td>{emp.employee_number || '—'}</td>
                       <td>{u ? <span className={`badge ${statusBadgeClass(u.status)}`}>{label(USER_STATUSES, u.status, lang)}</span> : '—'}</td>
                       <td>
                         <div className="btn-row emp-actions">
-                          {!blocked && u && <button className="btn small" onClick={() => setDetailUser(u)}>{tr('تفاصيل', 'Details')}</button>}
+                          {!blocked && u && <button className="btn small" onClick={() => setDetailEmp(emp)}>{tr('تفاصيل', 'Details')}</button>}
                           {!blocked && hasPermission('employees.edit') && (
                             <button className="btn small" onClick={() => { setEditing(emp); setShowForm(true); }}>
                               {tr('تعديل ملف الموظف', 'Edit Profile')}
@@ -182,17 +209,25 @@ export default function Employees() {
                           {!blocked && u && canEditUsers && (
                             <button className="btn small" onClick={() => setEditUser(u)}>{tr('تعديل الحساب', 'Edit Account')}</button>
                           )}
-                          {!blocked && u && canManagePermissions && (
+                          {/* Never on oneself: nobody grants/denies his own
+                              permissions or suspends his own account here
+                              (the server refuses both as well). */}
+                          {!blocked && u && String(u.id) !== String(viewer?.id) && canManagePermissions && (
                             <button className="btn small" onClick={() => setPermUser(u)}>{tr('الصلاحيات', 'Permissions')}</button>
                           )}
-                          {!blocked && u && canActivateUsers && (u.status !== 'active'
+                          {!blocked && u && String(u.id) !== String(viewer?.id) && canActivateUsers && (u.status !== 'active'
                             ? (
                               <button className="btn small teal" disabled={!!busyKey} onClick={() => act(`activate-${u.id}`, () => usersApi.activate(u.id), tr(`تم تفعيل حساب ${u.full_name}`, `Activated account for ${u.full_name}`))}>{busyKey === `activate-${u.id}` ? tr('جارٍ التفعيل…', 'Activating…') : tr('تفعيل الحساب', 'Activate')}</button>
                             )
                             : (
                               <button className="btn small danger" disabled={!!busyKey} onClick={() => act(`suspend-${u.id}`, () => usersApi.suspend(u.id), tr(`تم إيقاف حساب ${u.full_name}`, `Suspended account for ${u.full_name}`))}>{busyKey === `suspend-${u.id}` ? tr('جارٍ الإيقاف…', 'Suspending…') : tr('إيقاف الحساب', 'Suspend')}</button>
                             ))}
-                          {!blocked && hasPermission('employees.delete') && (
+                          {/* No profile-delete for a system admin: deleting
+                              his employee record would undo «مدير النظام
+                              أحد الموظفين». His account itself is managed
+                              (activate/suspend/permissions/protection, and
+                              account deletion in Details) like any employee. */}
+                          {!blocked && !isSystemAdminEmployee(emp) && hasPermission('employees.delete') && (
                             <button className="btn small danger" disabled={!!busyKey} onClick={() => remove(emp, blocked)}>
                               {busyKey === `delete-${emp.id}` ? tr('جارٍ الحذف…', 'Deleting…') : tr('حذف', 'Delete')}
                             </button>
@@ -214,14 +249,16 @@ export default function Employees() {
         {tr(' — وتظهر هنا في نموذج الموظف.', ' — and appear in the employee form.')}
       </div>
 
-      {detailUser && (
+      {detailEmp?.user && (
         <UserDetailModal
-          userId={detailUser.id}
+          userId={detailEmp.user.id}
+          employee={detailEmp}
+          employeeBranchName={detailEmp.branch?.name || branchById.get(detailEmp.branch_id)?.name || null}
           cities={pageOf(cities.data).items}
           districts={pageOf(districts.data).items}
-          onClose={() => setDetailUser(null)}
+          onClose={() => setDetailEmp(null)}
           onChanged={() => { users.reload(); list.reload(); }}
-          onEdit={(u) => { setDetailUser(null); setEditUser(u); }}
+          onEdit={(u) => { setDetailEmp(null); setEditUser(u); }}
         />
       )}
       {editUser && (
@@ -291,6 +328,30 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  // «مدير نظام» as a job (Ahmed, 2026-12-23): offered only to a
+  // system admin creating/editing here — a branch manager never
+  // sees it in his own interfaces, and the server likewise accepts
+  // creating a second system admin only from a full admin. The
+  // current job of the employee being edited always stays listed.
+  const viewerIsAdmin = viewer?.role === 'admin';
+  const visibleJobs = jobs.filter((j) => viewerIsAdmin
+    || !isSystemAdminJobName(j.name)
+    || String(j.id) === String(employee?.job_id));
+  const chosenJob = jobs.find((j) => String(j.id) === String(form.job_id));
+  const isAdminJob = isSystemAdminJobName(chosenJob?.name)
+    || (isEdit && !chosenJob && isSystemAdminEmployee(employee));
+  // Changing the job can make a picked existing account ineligible
+  // (an admin account is only offered for the «مدير نظام» job, so a
+  // system admin is never quietly demoted into a branch job here).
+  const onJobChange = (e) => {
+    const jobId = e.target.value;
+    const job = jobs.find((j) => String(j.id) === String(jobId));
+    setForm((f) => {
+      const picked = users.find((u) => String(u.id) === String(f.user_id));
+      const pickedIneligible = picked && picked.role === 'admin' && !isSystemAdminJobName(job?.name);
+      return { ...f, job_id: jobId, ...(pickedIneligible ? { user_id: '' } : {}) };
+    });
+  };
   // Grey until ready: edit = something changed; create = required
   // fields of the chosen mode filled (identity photos stay optional
   // here, exactly as the form marks them).
@@ -303,12 +364,15 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
   const protectionError = protectionRefusalMessage({
     message: error?.message, errors, payload: error?.payload,
   });
+  // A system admin is not forced into a branch (branch stays
+  // required for every other job, exactly as before).
+  const branchReady = isAdminJob || filled(form.branch_id);
   const canSave = isEdit
-    ? dirty && !blocked
+    ? dirty && !blocked && branchReady
     : mode === 'existing'
-      ? filled(form.user_id, form.branch_id, form.job_id)
+      ? filled(form.user_id, form.job_id) && branchReady
       : filled(form.full_name, form.phone, form.password, form.password_confirmation,
-        form.gender, form.identity_number, form.identity_expiry_date, form.branch_id, form.job_id);
+        form.gender, form.identity_number, form.identity_expiry_date, form.job_id) && branchReady;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -321,8 +385,12 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
       if (isEdit) {
         await employeesApi.update(employee.id, {
           // A record born from a staff account may have no branch
-          // yet — omit it instead of sending branch 0.
-          ...(form.branch_id ? { branch_id: Number(form.branch_id) } : {}),
+          // yet — omit it instead of sending branch 0. A system
+          // admin may explicitly have NO branch: send null so
+          // clearing his branch actually clears it.
+          ...(isAdminJob
+            ? { branch_id: form.branch_id ? Number(form.branch_id) : null }
+            : (form.branch_id ? { branch_id: Number(form.branch_id) } : {})),
           job_id: Number(form.job_id),
           employee_number: form.employee_number || null,
         });
@@ -335,7 +403,7 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
       } else if (mode === 'existing') {
         await employeesApi.create({
           user_id: Number(form.user_id),
-          branch_id: Number(form.branch_id),
+          branch_id: form.branch_id ? Number(form.branch_id) : null,
           job_id: Number(form.job_id),
           employee_number: form.employee_number || null,
         });
@@ -371,9 +439,13 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
     }
   };
 
-  const employeeUsers = users.filter((u) => ['employee', 'branch_manager', 'warehouse_keeper', 'courier', 'driver'].includes(u.role)
+  // Existing-account picker: staff accounts for branch jobs; for
+  // the «مدير نظام» job an existing admin account (one without an
+  // employee record yet) is offered too, labelled as such. Customer
+  // accounts are never offered here.
+  const employeeUsers = users.filter((u) => (['employee', 'branch_manager', 'warehouse_keeper', 'courier', 'driver'].includes(u.role)
+      || (isAdminJob && u.role === 'admin'))
     && !isProtectedFromViewer(u, viewer));
-  const chosenJob = jobs.find((j) => String(j.id) === String(form.job_id));
   // Plain words for what the chosen job means in the system — the job
   // is the source of truth for where this person appears and works.
   const jobNote = (() => {
@@ -389,6 +461,10 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
     if (name === 'أمين مخزن' || name === 'امين مخزن') {
       return tr('بهذه الوظيفة سيعمل الموظف على واجهة المخزن الخاصة بفرعه.',
         'With this job the employee works on the warehouse interface of his branch.');
+    }
+    if (isSystemAdminJobName(name)) {
+      return tr('بهذه الوظيفة يصبح الموظف مدير نظام كاملاً، وحسابه يُدار من صفحة الموظفين هذه. الفرع اختياري له — اتركه «بدون فرع» إن لم يكن مرتبطاً بفرع. إنشاء مدير نظام آخر بيد مدير نظام فقط.',
+        'With this job the employee becomes a full system admin, managed from this Employees page. Branch is optional for him — leave it “No branch” if he is not tied to one. Only a system admin can create another system admin.');
     }
     if (name === 'مدير فرع') {
       return tr('بهذه الوظيفة سيصبح الموظف مديراً للفرع المختار.',
@@ -425,11 +501,11 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
           <div className="ui-segmented emp-segmented" role="tablist" aria-label={tr('طريقة إضافة الموظف', 'How to add the employee')}>
             <button type="button" role="tab" aria-selected={mode === 'existing'}
               className={mode === 'existing' ? 'active' : ''} onClick={() => setMode('existing')}>
-              {tr('اختيار حساب مستخدم موجود', 'Pick an existing account')}
+              {tr('اختيار حساب موجود', 'Pick an existing account')}
             </button>
             <button type="button" role="tab" aria-selected={mode === 'new'}
               className={mode === 'new' ? 'active' : ''} onClick={() => setMode('new')}>
-              {tr('إدخال بيانات مستخدم جديد', 'Enter a new user')}
+              {tr('إدخال بيانات موظف جديد', 'Enter a new employee')}
             </button>
           </div>
         )}
@@ -438,22 +514,23 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
             <h3 className="ui-form-section emp-section"><span>{tr('الموظف والفرع والوظيفة', 'Employee, Branch & Job')}</span></h3>
             <div className="form-grid emp-grid-3">
               {!isEdit && (
-                <Field label={tr('حساب المستخدم', 'User Account')} name="user_id" errors={errors}>
+                <Field label={tr('الحساب', 'Account')} name="user_id" errors={errors}>
                   <Select
                     name="user_id"
                     value={form.user_id}
                     onChange={set('user_id')}
                     placeholder={tr('اختر الحساب…', 'Select account…')}
-                    options={optionsFromList(employeeUsers, 'id', (u) => `${u.full_name} — ${u.phone}`)}
+                    options={optionsFromList(employeeUsers, 'id', (u) => (u.role === 'admin' ? `${u.full_name} — ${u.phone} (${tr('مدير نظام', 'System Admin')})` : `${u.full_name} — ${u.phone}`))}
                   />
                 </Field>
               )}
-              <Field label={tr('الفرع', 'Branch')} name="branch_id" errors={errors}>
+              <Field label={isAdminJob ? tr('الفرع (اختياري لمدير النظام)', 'Branch (Optional for a System Admin)') : tr('الفرع', 'Branch')} name="branch_id" errors={errors}
+                hint={isAdminJob ? tr('مدير النظام لا يُجبر على فرع — اتركه «بدون فرع» أو اختر فرعاً إن كان مرتبطاً به.', 'A system admin is not forced into a branch — leave “No branch”, or pick one if he is tied to it.') : undefined}>
                 <Select
                   name="branch_id"
                   value={form.branch_id}
                   onChange={set('branch_id')}
-                  placeholder={tr('اختر الفرع…', 'Select branch…')}
+                  placeholder={isAdminJob ? tr('بدون فرع', 'No branch') : tr('اختر الفرع…', 'Select branch…')}
                   options={optionsFromList(branches, 'id', (b) => b.name)}
                 />
               </Field>
@@ -461,9 +538,9 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
                 <Select
                   name="job_id"
                   value={form.job_id}
-                  onChange={set('job_id')}
+                  onChange={onJobChange}
                   placeholder={tr('اختر الوظيفة', 'Select job title')}
-                  options={optionsFromList(jobs, 'id', (j) => j.name)}
+                  options={optionsFromList(visibleJobs, 'id', (j) => j.name)}
                 />
               </Field>
               <Field label={tr('الرقم الوظيفي (اختياري)', 'Employee Number (Optional)')} name="employee_number" errors={errors}>
@@ -490,12 +567,13 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
                 <Select name="gender" value={form.gender} onChange={set('gender')} required placeholder={tr('اختر الجنس', 'Select gender')}
                   options={Object.entries(GENDERS).map(([value, lbl]) => ({ value, label: label(GENDERS, value, lang) || lbl }))} />
               </Field>
-              <Field label={tr('الفرع', 'Branch')} name="branch_id" errors={errors}>
+              <Field label={isAdminJob ? tr('الفرع (اختياري لمدير النظام)', 'Branch (Optional for a System Admin)') : tr('الفرع', 'Branch')} name="branch_id" errors={errors}
+                hint={isAdminJob ? tr('مدير النظام لا يُجبر على فرع — اتركه «بدون فرع» أو اختر فرعاً إن كان مرتبطاً به.', 'A system admin is not forced into a branch — leave “No branch”, or pick one if he is tied to it.') : undefined}>
                 <Select
                   name="branch_id"
                   value={form.branch_id}
                   onChange={set('branch_id')}
-                  placeholder={tr('اختر الفرع…', 'Select branch…')}
+                  placeholder={isAdminJob ? tr('بدون فرع', 'No branch') : tr('اختر الفرع…', 'Select branch…')}
                   options={optionsFromList(branches, 'id', (b) => b.name)}
                 />
               </Field>
@@ -503,9 +581,9 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
                 <Select
                   name="job_id"
                   value={form.job_id}
-                  onChange={set('job_id')}
+                  onChange={onJobChange}
                   placeholder={tr('اختر الوظيفة', 'Select job title')}
-                  options={optionsFromList(jobs, 'id', (j) => j.name)}
+                  options={optionsFromList(visibleJobs, 'id', (j) => j.name)}
                 />
               </Field>
               <Field label={tr('الرقم الوظيفي (اختياري)', 'Employee Number (Optional)')} name="employee_number" errors={errors}>
@@ -572,7 +650,9 @@ function EmployeeFormModal({ employee, targetUser, users, branches, jobs, onClos
           {!isEdit && !busy && !canSave && (
             <span className="hint">
               {mode === 'existing'
-                ? tr('اختر حساب المستخدم والفرع والوظيفة أولاً لإنشاء الموظف.', 'Pick the account, branch, and job first to create the employee.')
+                ? (isAdminJob
+                  ? tr('اختر الحساب والوظيفة أولاً لإنشاء مدير النظام — الفرع اختياري له.', 'Pick the account and job first to create the system admin — branch is optional for him.')
+                  : tr('اختر الحساب والفرع والوظيفة أولاً لإنشاء الموظف.', 'Pick the account, branch, and job first to create the employee.'))
                 : tr('أكمل الحقول المطلوبة أولاً لإنشاء الموظف.', 'Complete the required fields first to create the employee.')}
             </span>
           )}

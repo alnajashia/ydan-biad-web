@@ -6,6 +6,7 @@ import { useLang } from '../i18n/LanguageContext';
 import { JobPermissionsModal } from './UserPermissions';
 import { filled } from '../utils/formState';
 import { useAuth } from '../auth/AuthContext';
+import { isSystemAdminJobName } from '../utils/labels';
 
 export default function Jobs() {
   const { tr } = useLang();
@@ -69,10 +70,16 @@ export default function Jobs() {
               <tbody>
                 {items.map((job) => (
                   <tr key={job.id}>
-                    <td>{job.name}</td>
+                    <td>{job.name}
+                      {isSystemAdminJobName(job.name) && (
+                        <span className="hint" style={{ display: 'block' }}>
+                          {tr('وظيفة مدراء النظام — حساباتهم تُدار من صفحة الموظفين، ولا تُعاد تسميتها ولا تُحذف.', 'The system admins’ job — their accounts are managed on the Employees page; it cannot be renamed or deleted.')}
+                        </span>
+                      )}
+                    </td>
                     <td>
                       <div className="btn-row">
-                        {hasPermission('jobs.manage') && (
+                        {hasPermission('jobs.manage') && !isSystemAdminJobName(job.name) && (
                           <button className="btn small" onClick={() => { setEditing(job); setShowForm(true); }}>
                             {tr('تعديل الاسم', 'Rename')}
                           </button>
@@ -82,7 +89,7 @@ export default function Jobs() {
                             {tr('الصلاحيات', 'Permissions')}
                           </button>
                         )}
-                        {hasPermission('jobs.manage') && (
+                        {hasPermission('jobs.manage') && !isSystemAdminJobName(job.name) && (
                           <button className="btn small danger" disabled={!!busyId} onClick={() => remove(job)}>
                             {busyId === job.id ? tr('جارٍ الحذف…', 'Deleting…') : tr('حذف', 'Delete')}
                           </button>

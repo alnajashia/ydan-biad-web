@@ -13,6 +13,7 @@ import { useAuth } from '../auth/AuthContext';
 import {
   PROTECTED_USER_MESSAGE_AR, isProtectedFromViewer, isProtectedUser,
 } from '../../utils/permissions';
+import { isSystemAdminEmployee, isSystemAdminJobName, normalizeJobName } from '../../utils/labels';
 import { ShieldCheck } from 'lucide-react';
 
 function ProtectedBadge({ target }) {
@@ -47,7 +48,22 @@ export default function BranchEmployees() {
   const [search, setSearch] = useState('');
   const [jobFilter, setJobFilter] = useState('');
 
-  const list = useFetch(() => employeesApi.list(1, 100));
+  // Every page of the branch roster, not just the first 100.
+  // System admins are employees managed ONLY from the admin
+  // Employees page (Ahmed, 2026-12-23): even if one is tied to
+  // this branch he never appears in the branch manager's list.
+  const list = useFetch(async () => {
+    const all = [];
+    let page = 1;
+    for (;;) {
+      const res = await employeesApi.list(page, 100);
+      const rows = res.data || [];
+      all.push(...rows);
+      if (rows.length < 100 || all.length >= (res.meta?.total ?? all.length)) break;
+      page += 1;
+    }
+    return { data: all.filter((emp) => !isSystemAdminEmployee(emp)) };
+  });
   const { items } = pageOf(list.data);
   const jobNames = useMemo(
     () => [...new Set(items.map((e) => e.job?.name || e.job_name).filter(Boolean))],
@@ -206,7 +222,8 @@ function EmployeeFormModal({ branchName, onClose, onDone }) {
   const [existingUserId, setExistingUserId] = useState('');
   const availableFetch = useFetch(() => employeesApi.availableUsers());
   const availableUsers = (availableFetch.data?.users || [])
-    .filter((u) => !isProtectedFromViewer(u, viewer));
+    .filter((u) => u.role !== 'admin' && u.role !== 'customer'
+      && !isProtectedFromViewer(u, viewer));
   const user = {};
   const [form, setForm] = useState({
     full_name: user.full_name || user.name || '',
@@ -228,9 +245,15 @@ function EmployeeFormModal({ branchName, onClose, onDone }) {
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const jobsFetch = useFetch(() => employeesApi.jobs());
-  const jobs = pageOf(jobsFetch.data).items.length
+  // «مدير نظام» and «مدير فرع» are never offered here, whatever the
+  // jobs endpoint returns: a branch manager adds keeper/driver/
+  // courier/branch staff only, and creating a system admin is a
+  // system admin's alone (from the admin Employees page).
+  const jobs = (pageOf(jobsFetch.data).items.length
     ? pageOf(jobsFetch.data).items
-    : (jobsFetch.data?.jobs || jobsFetch.data?.data || []);
+    : (jobsFetch.data?.jobs || jobsFetch.data?.data || []))
+    .filter((j) => !isSystemAdminJobName(j.name)
+      && normalizeJobName(j.name) !== normalizeJobName('مدير فرع'));
 
   // Grey until the chosen mode's required fields are filled
   // (identity photos stay optional, exactly as the form marks them).

@@ -4,7 +4,7 @@ import { useFetch, pageOf } from '../hooks/useFetch';
 import { fleetApi, referenceApi, reportsApi, tripsApi } from '../api/endpoints';
 import { Empty, ErrorBox, Field, Modal, Pagination, Select, Spinner, optionsFrom, optionsFromList } from '../components/ui';
 import { useLang } from '../i18n/LanguageContext';
-import { SHIPMENT_STATUSES, TRIP_STATUSES, fmtDateTime, fmtNum, label, statusBadgeClass } from '../utils/labels';
+import { SHIPMENT_STATUSES, TRIP_STATUSES, fmtDateTime, fmtNum, isSystemAdminEmployee, label, statusBadgeClass } from '../utils/labels';
 import { filled } from '../utils/formState';
 
 function useBranchNames() {
@@ -100,7 +100,8 @@ function useDriverVehicleOptions() {
   const [drivers, setDrivers] = useState(null);
   const [vehicles, setVehicles] = useState(null);
   useEffect(() => {
-    fleetApi.drivers().then((r) => setDrivers(r.data || [])).catch(() => setDrivers([]));
+    // Driver picker: never a system admin (an employee, but not a driver).
+    fleetApi.drivers().then((r) => setDrivers((r.data || []).filter((d) => !isSystemAdminEmployee(d)))).catch(() => setDrivers([]));
     fleetApi.vehicles(1, 100).then((r) => setVehicles(pageOf(r).items)).catch(() => setVehicles([]));
   }, []);
   return { drivers, vehicles };

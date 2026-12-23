@@ -13,14 +13,22 @@
 export const PERMISSIONS_MANAGE_CODE = 'permissions.manage';
 export const SETTINGS_MANAGE_CODE = 'settings.manage';
 
-// «تعديل المستخدمين» and «تفعيل/إيقاف المستخدمين» are two separate
+// «تعديل الحسابات» and «تفعيل/إيقاف الحسابات» are two separate
 // permissions (Ahmed, 2026-12-21): holding one never implies the
 // other. The edit button needs users.edit; the activate/suspend
-// action needs users.activate. The backend catalog is the source of
-// truth once it serves these codes; until then the entries below
-// guarantee both are visible, plainly labelled and grantable /
-// withholdable separately in role defaults and employee/job
-// overrides, exactly like «إدارة الصلاحيات» above.
+// action needs users.activate. The entries below guarantee both are
+// visible, plainly labelled and grantable / withholdable separately
+// in role defaults and employee/job overrides, exactly like
+// «إدارة الصلاحيات» above.
+//
+// Naming (Ahmed, 2026-12-23): the page formerly «المستخدمون» is now
+// «العملاء» (customers only), but every users.* PERMISSION keeps the
+// «الحسابات» name — never «العملاء» and never «المستخدمين» — because
+// these permissions govern staff accounts too. The labels below are
+// therefore forced in the UI even when the backend catalog serves an
+// older «المستخدمين» wording (see ensurePermissionEntries and
+// permissionLabel): the catalog decides which codes exist, this file
+// decides how users.* codes are named on screen.
 export const USERS_EDIT_CODE = 'users.edit';
 export const USERS_ACTIVATE_CODE = 'users.activate';
 
@@ -35,20 +43,20 @@ export const PERMISSIONS_MANAGE_ENTRY = {
 
 export const USERS_EDIT_ENTRY = {
   code: USERS_EDIT_CODE,
-  label_ar: 'تعديل المستخدمين',
-  label_en: 'Edit Users',
-  description_ar: 'فتح نموذج تعديل حساب المستخدم وتغيير بياناته وكلمة مروره. لا تشمل تفعيل الحساب أو إيقافه.',
-  description_en: 'Open the user edit form and change account details and password. Does not include activating or suspending the account.',
-  group: 'المستخدمون',
+  label_ar: 'تعديل الحسابات',
+  label_en: 'Edit Accounts',
+  description_ar: 'فتح نموذج تعديل حساب موظف (ومدير النظام منهم) وتغيير بياناته وكلمة مروره. لا تشمل تفعيل الحساب أو إيقافه، ولا يستطيع أحد بها تعديل بيانات عميل — العميل وحده يعدّل حسابه، وقبل تأكيد حسابه من مدير النظام فقط؛ فبعد التأكيد تُقفل بياناته عن التعديل.',
+  description_en: 'Open the staff account edit form and change account details and password. Does not include activating or suspending the account, and nobody can use it to edit a customer: only the customer himself edits his account, and only before the system admin confirms it — after confirmation his data is locked against editing.',
+  group: 'الحسابات والموظفون',
 };
 
 export const USERS_ACTIVATE_ENTRY = {
   code: USERS_ACTIVATE_CODE,
-  label_ar: 'تفعيل/إيقاف المستخدمين',
-  label_en: 'Activate/Suspend Users',
-  description_ar: 'تفعيل حساب المستخدم أو إيقافه. لا تشمل تعديل بيانات الحساب.',
+  label_ar: 'تفعيل/إيقاف الحسابات',
+  label_en: 'Activate/Suspend Accounts',
+  description_ar: 'تفعيل الحساب أو إيقافه. لا تشمل تعديل بيانات الحساب.',
   description_en: 'Activate or suspend a user account. Does not include editing account details.',
-  group: 'المستخدمون',
+  group: 'الحسابات والموظفون',
 };
 
 // Every permission the UI guarantees in the catalog, in display order.
@@ -68,6 +76,36 @@ export const GUARANTEED_PERMISSION_ENTRIES = [
   USERS_ACTIVATE_ENTRY,
 ];
 
+// Screen names for every users.* permission (Ahmed, 2026-12-23):
+// always «الحسابات», never «العملاء» (that is only the customers
+// page name) and never «المستخدمين». Forced over whatever wording
+// the backend catalog serves, on every surface that renders the
+// catalog (role defaults, per-employee and per-job overrides) and in
+// blocked-route messages (PERMISSION_LABELS below mirrors this map).
+export const ACCOUNT_PERMISSION_LABELS = {
+  'users.view': ['عرض الحسابات', 'View Accounts'],
+  'users.create': ['إنشاء الحسابات', 'Create Accounts'],
+  'users.edit': ['تعديل الحسابات', 'Edit Accounts'],
+  'users.activate': ['تفعيل/إيقاف الحسابات', 'Activate/Suspend Accounts'],
+  'users.delete': ['حذف الحسابات', 'Delete Accounts'],
+};
+
+const ACCOUNT_PERMISSION_GROUP = 'الحسابات والموظفون';
+
+// A users.* code this file does not know yet still keeps the
+// «الحسابات» naming: swap the old nouns in its served label/group
+// instead of showing «المستخدمين» or «العملاء» for an account power.
+function accountWording(text) {
+  return typeof text === 'string'
+    ? text.replace(/المستخدمين|المستخدمون|العملاء/g, 'الحسابات')
+      .replace(/\bUsers\b/g, 'Accounts').replace(/\bCustomers\b/g, 'Accounts')
+    : text;
+}
+
+function isAccountPermission(code) {
+  return typeof code === 'string' && code.startsWith('users.');
+}
+
 // Fired after any permission save so AuthContext can refresh the
 // signed-in user's own effective permissions without a page reload.
 export const PERMISSIONS_CHANGED_EVENT = 'yb:permissions-changed';
@@ -77,22 +115,39 @@ export function notifyPermissionsChanged() {
 }
 
 // Return the catalog with every guaranteed permission present and
-// fully labelled («إدارة الصلاحيات», «تعديل المستخدمين»,
-// «تفعيل/إيقاف المستخدمين» — each separate). A backend entry keeps
-// its own group/label; missing label/description fields are filled
-// from the entries above. An entry the backend has not served yet is
-// marked `_synthetic` so save payloads can omit it while it is still
-// at its default (null) — older backends must not reject an
-// unrelated permission save over a code they do not know yet; an
-// explicit grant/deny is always sent.
+// fully labelled («إدارة الصلاحيات», «تعديل الحسابات»,
+// «تفعيل/إيقاف الحسابات» — each separate). A backend entry keeps
+// its own group/label EXCEPT users.* permissions, whose «الحسابات»
+// name/group (and the users.edit explanation, with the customer
+// pre-confirmation lock) is forced over any older served wording;
+// missing label/description fields are filled from the entries
+// above. An entry the backend has not served yet is marked
+// `_synthetic` so save payloads can omit it while it is still at
+// its default (null) — older backends must not reject an unrelated
+// permission save over a code they do not know yet; an explicit
+// grant/deny is always sent.
 export function ensurePermissionEntries(catalog) {
   const list = Array.isArray(catalog) ? catalog.filter((p) => p && p.code) : [];
   const byCode = new Map(GUARANTEED_PERMISSION_ENTRIES.map((e) => [e.code, e]));
   const seen = new Set();
   const merged = list.map((p) => {
     const entry = byCode.get(p.code);
-    if (!entry) return p;
+    if (!entry) {
+      if (!isAccountPermission(p.code)) return p;
+      const forced = ACCOUNT_PERMISSION_LABELS[p.code];
+      return {
+        ...p,
+        label_ar: forced ? forced[0] : accountWording(p.label_ar),
+        label_en: forced ? forced[1] : accountWording(p.label_en),
+        group: ACCOUNT_PERMISSION_GROUP,
+      };
+    }
     seen.add(p.code);
+    if (isAccountPermission(p.code)) {
+      // users.edit / users.activate: name, group and explanation are
+      // this file's, whatever the catalog served.
+      return { ...p, ...entry };
+    }
     return {
       ...entry,
       ...p,
@@ -112,11 +167,20 @@ export function ensurePermissionEntries(catalog) {
 // Backwards-compatible name (the first guaranteed entry).
 export const ensurePermissionsManageEntry = ensurePermissionEntries;
 
-// Plain-language label — never a raw permission code.
+// Plain-language label — never a raw permission code. users.*
+// permissions always read «الحسابات» here too, even for a catalog
+// entry that never passed through ensurePermissionEntries.
 export function permissionLabel(p, lang) {
   if (!p) return '';
+  const forced = ACCOUNT_PERMISSION_LABELS[p.code];
+  if (forced) return lang === 'en' ? forced[1] : forced[0];
   const ar = p.label_ar && p.label_ar !== p.code ? p.label_ar : null;
   const en = p.label_en && p.label_en !== p.code ? p.label_en : null;
+  if (isAccountPermission(p.code)) {
+    return lang === 'en'
+      ? (accountWording(en) || accountWording(ar) || 'Additional permission')
+      : (accountWording(ar) || 'صلاحية إضافية');
+  }
   const guaranteed = GUARANTEED_PERMISSION_ENTRIES.find((e) => e.code === p.code);
   if (guaranteed) {
     return lang === 'en' ? (en || guaranteed.label_en) : (ar || guaranteed.label_ar);
@@ -128,6 +192,11 @@ export function permissionLabel(p, lang) {
 export function permissionDescription(p, lang) {
   if (!p) return '';
   const guaranteed = GUARANTEED_PERMISSION_ENTRIES.find((e) => e.code === p.code);
+  // users.edit / users.activate explanations are this file's (the
+  // customer pre-confirmation lock lives in the users.edit text).
+  if (guaranteed && isAccountPermission(p.code)) {
+    return lang === 'en' ? guaranteed.description_en : guaranteed.description_ar;
+  }
   if (lang === 'en') return p.description_en || guaranteed?.description_en || '';
   return p.description_ar || p.description || guaranteed?.description_ar || '';
 }
@@ -312,7 +381,12 @@ export function canManageUserProtection(user, myCodes, deniedCodes, knownCodes, 
 export const PERMISSION_LABELS = {
   'reports.view': ['عرض التقارير ولوحة المعلومات', 'View Reports & Dashboard'],
   'shipments.view': ['عرض الشحنات', 'View Shipments'],
-  'users.view': ['عرض المستخدمين', 'View Users'],
+  // users.* names mirror ACCOUNT_PERMISSION_LABELS («الحسابات»).
+  'users.view': ['عرض الحسابات', 'View Accounts'],
+  'users.create': ['إنشاء الحسابات', 'Create Accounts'],
+  'users.edit': ['تعديل الحسابات', 'Edit Accounts'],
+  'users.activate': ['تفعيل/إيقاف الحسابات', 'Activate/Suspend Accounts'],
+  'users.delete': ['حذف الحسابات', 'Delete Accounts'],
   'employees.view': ['عرض الموظفين', 'View Employees'],
   'jobs.manage': ['إدارة الوظائف', 'Manage Job Titles'],
   'branches.view': ['عرض الفروع', 'View Branches'],
