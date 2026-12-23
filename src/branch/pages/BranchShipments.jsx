@@ -27,7 +27,7 @@ export default function BranchShipments() {
   const [notice, setNotice] = useState(null);
 
   const list = useFetch(
-    () => employeeApi.searchShipments({ q: qApplied || undefined, status: status || undefined, page }),
+    () => employeeApi.searchShipments({ search: qApplied || undefined, status: status || undefined, page }),
     [qApplied, status, page],
   );
   const { items, meta } = pageOf(list.data);
@@ -46,7 +46,7 @@ export default function BranchShipments() {
       <h1 className="page-title">شحنات الفرع</h1>
       <div className="page-sub">
         {branch
-          ? <>شحنات فرعك: <strong>{branchName}</strong> — تظهر الشحنات التي فرعك طرف فيها (مرسِل أو مستلم)</>
+          ? <>شحنات فرعك: <strong>{branchName}</strong> — تظهر شحنات فرعك، وشحنات «سأسلم للفرع» المنتظرة في مدينة ومديرية فرعك، وبالبحث تظهر المنتظرة من أي مدينة</>
           : 'الشحنات المرتبطة بفرعك'}
       </div>
       {notice && <div className="alert ok">{notice}</div>}
