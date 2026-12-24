@@ -11,10 +11,20 @@ import {
   formatWaitDuration, loginErrorPresentation,
 } from '../utils/apiErrors';
 
+// Last successfully used login phone, remembered on this device only so
+// returning after logout/days pre-fills the phone field. The password is
+// never stored. Saved only after a successful login, so a mistyped
+// number from a failed attempt never replaces the good one.
+const LAST_PHONE_KEY = 'yb-last-login-phone';
+
+function readLastPhone() {
+  try { return localStorage.getItem(LAST_PHONE_KEY) || ''; } catch { return ''; }
+}
+
 export default function Login() {
   const { login } = useAuth();
   const { lang, toggleLang, t } = useLang();
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(readLastPhone);
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
   const [fieldErrors, setFieldErrors] = useState(null);
@@ -72,6 +82,7 @@ export default function Login() {
     setFieldErrors(null);
     try {
       const signedIn = await login(phone, password);
+      try { localStorage.setItem(LAST_PHONE_KEY, phone.trim()); } catch { /* storage unavailable */ }
       window.location.hash = homeRouteForRole(signedIn?.role);
     } catch (err) {
       // Arabic UI never shows raw English errors; wrong phone/password
@@ -143,6 +154,8 @@ export default function Login() {
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="7xxxxxxxx"
+              autoComplete="username"
+              inputMode="tel"
               dir="ltr"
               style={{ textAlign: lang === 'ar' ? 'right' : 'left' }}
               required
